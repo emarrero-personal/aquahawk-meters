@@ -108,6 +108,21 @@ publish observations hours or even a day later. Check **Last meter reading**
 to see when the latest physical reading was observed. That timestamp comes
 from the provider's hourly data, rather than the time Home Assistant fetched it.
 
+The account-level diagnostic sensor **AquaHawk Meters Last successful API query**
+shows when a data API query last returned a JSON response with `success: true`,
+independently of the age of the utility's readings. A later failed refresh keeps
+that timestamp visible. It starts unavailable until the first successful query
+following integration startup.
+
+The latest parsed JSON data response is saved to
+`<config>/.storage/aquahawk_meters/<entry_id>.json`; the sensor's `response_file`
+attribute gives its exact path. Each account has one file shared by all of its
+meters and query types. Each response atomically overwrites the previous file,
+including API error JSON, without saving login responses, credentials, or request
+headers. The file contains raw utility data and may include account and meter
+identifiers. HTTP failures without a parsed JSON body leave the file unchanged.
+A file write failure is logged without interrupting sensor updates.
+
 Usage totals can include utility estimates and later corrections. Missing
 readings, failed queries, and incomplete rolling windows show as unavailable
 instead of zero. A meter reading outside the 48-hour query window is also

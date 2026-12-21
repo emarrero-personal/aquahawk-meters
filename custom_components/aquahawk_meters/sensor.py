@@ -11,6 +11,7 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import UnitOfVolume
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, Period
@@ -73,6 +74,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
             for period in (Period.PERIOD_TODAY, Period.PERIOD_THIS_YEAR)
         ]
     )
+    async_add_entities([AquaHawkQuerySensor(coordinator, config_entry)])
     known = set()
 
     def discover():
@@ -157,3 +159,28 @@ class AquaHawkMeterSensor(CoordinatorEntity, SensorEntity):
             and self.meter_number in self.coordinator.data.meters
             and self.native_value is not None
         )
+
+
+class AquaHawkQuerySensor(CoordinatorEntity, SensorEntity):
+    """Report account API activity independently of the meter observation time."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_name = "AquaHawk Meters Last successful API query"
+
+    def __init__(self, coordinator, entry):
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{DOMAIN}-{entry.entry_id}-last_successful_query"
+
+    @property
+    def native_value(self):
+        return self.coordinator.last_successful_query
+
+    @property
+    def available(self):
+        # A later failed refresh must not hide the last successful query time.
+        return self.native_value is not None
+
+    @property
+    def extra_state_attributes(self):
+        return {"response_file": str(self.coordinator.response_path)}

@@ -38,6 +38,7 @@ class AquaHawkClient:
         self._authenticated = False
         self._auth_generation = 0
         self._auth_lock = asyncio.Lock()
+        self.on_response = None
 
     async def close(self):
         """Close only a session created by this client."""
@@ -137,10 +138,17 @@ class AquaHawkClient:
         query_string = urllib.parse.urlencode(params)
 
         json_text = await self._get_authenticated("/timeseries?" + query_string)
-        data = json.loads(json_text)
+        data = await self._decode_response(json_text)
         if not isinstance(data, dict) or data.get("success") is not True:
             raise ResponseError("AquaHawk usage request failed")
         return Usage.from_dict(data)
+
+    async def _decode_response(self, text):
+        """Report data responses, excluding login bodies and request credentials."""
+        data = json.loads(text)
+        if self.on_response is not None:
+            await self.on_response(data)
+        return data
 
     async def _get_authenticated(self, uri):
         await self.authenticate()
@@ -173,7 +181,7 @@ class AquaHawkClient:
                 "sort": "alertSeverityRank",
                 "dir": "DESC",
             }
-            data = json.loads(
+            data = await self._decode_response(
                 await self._get_authenticated(
                     "/meters?" + urllib.parse.urlencode(params)
                 )

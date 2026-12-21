@@ -1,9 +1,13 @@
 """Shared account and meter refreshes."""
 
 import asyncio
+import json
 import logging
+import os
+import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import aiohttp
@@ -21,7 +25,7 @@ from .aquahawk_client.types import (
     usage_total,
     valid_number,
 )
-from .const import Period
+from .const import DOMAIN, Period
 
 _LOGGER = logging.getLogger(__name__)
 DATA_ERRORS = (
@@ -60,11 +64,43 @@ class AquaHawkCoordinator(DataUpdateCoordinator[AccountData]):
             name="AquaHawk",
             update_interval=timedelta(minutes=5),
         )
+        self.last_successful_query = None
+        self.response_path = Path(
+            hass.config.path(".storage", DOMAIN, f"{entry.entry_id}.json")
+        )
+        self._response_lock = asyncio.Lock()
+        client.on_response = self._async_record_response
         self.client = client
         self.session = session
         self.meters = {}
         self._metadata_updated = None
         self._requests = asyncio.Semaphore(2)
+
+    async def _async_record_response(self, data):
+        """Retain the latest JSON body and track successful data queries."""
+        async with self._response_lock:
+            if isinstance(data, dict) and data.get("success") is True:
+                self.last_successful_query = datetime.now(timezone.utc)
+            try:
+                await self.hass.async_add_executor_job(self._write_response, data)
+            except OSError:
+                _LOGGER.warning("Could not save the latest AquaHawk JSON response")
+
+    def _write_response(self, data):
+        """Replace atomically so interrupted writes retain the previous response."""
+        self.response_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", dir=self.response_path.parent, delete=False
+            ) as stream:
+                temporary = Path(stream.name)
+                json.dump(data, stream, indent=2)
+                stream.write("\n")
+            os.replace(temporary, self.response_path)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
 
     async def async_shutdown(self):
         await super().async_shutdown()

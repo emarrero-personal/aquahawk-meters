@@ -345,3 +345,25 @@ def test_unexpected_live_reading_shape(shape):
     row = next(row for row in data["timeseries"] if row.get("waterUseReading"))
     row["waterUseReading"] = shape
     assert latest_reading(Usage.from_dict(data)) is None
+
+
+async def test_data_response_callback_excludes_login_and_tracks_errors(server):
+    from unittest.mock import AsyncMock
+
+    client, state, _ = server
+    client.on_response = AsyncMock()
+    await client.authenticate()
+    client.on_response.assert_not_awaited()
+    await client.get_usage_today()
+    client.on_response.assert_awaited_once_with(fixture("water-hour.json"))
+    await client.get_meters()
+    assert client.on_response.await_args.args[0] == fixture("meters.json")
+    state["meters"] = {"success": False, "message": "query failed"}
+    with pytest.raises(ResponseError):
+        await client.get_meters()
+    assert client.on_response.await_args.args[0] == state["meters"]
+    count = client.on_response.await_count
+    state["status"] = 503
+    with pytest.raises(aiohttp.ClientResponseError):
+        await client.get_usage_today()
+    assert client.on_response.await_count == count
