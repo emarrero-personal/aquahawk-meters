@@ -1,11 +1,43 @@
 name: CI
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+  schedule:
+    - cron: '23 6 * * 1'
 
 permissions:
   contents: read
 
 jobs:
+  dependency-audit:
+    name: Dependency vulnerability audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            requirements-security.txt
+            custom_components/aquahawk/manifest.json
+      - name: Install audit tooling
+        run: python -m pip install -r requirements-security.txt
+      - name: Audit all dependency chains
+        run: python scripts/audit_dependencies.py
+      - name: Keep complete audit reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dependency-audit
+          path: dist/dependency-audit-*.json
+          if-no-files-found: ignore
+
   test:
     runs-on: ubuntu-latest
     steps:
@@ -16,5 +48,23 @@ jobs:
       - run: python -m pip install -e '.[test,dev]'
       - run: ruff check custom_components tests
       - run: ruff format --check custom_components tests
+      - run: ruff check scripts
+      - run: ruff format --check scripts
       - run: python -m pytest -q
       - run: python -m pip wheel --no-deps --wheel-dir dist .
+
+  hassfest:
+    name: Home Assistant validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: home-assistant/actions/hassfest@master
+
+  marketplace:
+    name: Marketplace validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: integration
+          comment: 'false'

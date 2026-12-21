@@ -1,0 +1,49 @@
+{
+  "config": {
+    "error": {
+      "auth": "The authentication failed.",
+      "cannot_connect": "Unable to connect to AquaHawk."
+    },
+    "step": {
+      "user": {
+        "data": {
+          "hostname": "Hostname of AquaHawk instance (example: city.aquahawk.us)",
+          "account_number": "Account number of water account",
+          "username": "Username of AquaHawk account",
+          "password": "Password of AquaHawk account"
+        },
+        "description": "Enter your AquaHawk account details.",
+        "title": "Authentication"
+      },
+      "reauth_confirm": {
+        "title": "Reauthenticate AquaHawk",
+        "data": {
+          "username": "Username",
+          "password": "Password"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "reading": {
+        "name": "Meter reading"
+      },
+      "daily": {
+        "name": "Daily usage"
+      },
+      "last_24_hours": {
+        "name": "Last 24 hours"
+      },
+      "monthly": {
+        "name": "Monthly usage"
+      },
+      "yearly": {
+        "name": "Yearly usage"
+      },
+      "reading_time": {
+        "name": "Last meter reading"
+      }
+    }
+  }
+}

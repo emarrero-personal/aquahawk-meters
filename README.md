@@ -19,7 +19,7 @@ All this does here is expose usage for each meter under the account instead of t
 ## Install
 
 You need an AquaHawk account with your water utility and its portal hostname.
-The integration appears as **AquaHawk** in Home Assistant.
+The integration appears as **AquaHawk Meters** in Home Assistant.
 
 ### Manual installation
 
@@ -27,7 +27,7 @@ The integration appears as **AquaHawk** in Home Assistant.
    your Home Assistant `config/custom_components/` directory.
 2. Restart Home Assistant.
 3. Go to **Settings → Devices & services → Add integration** and select
-   **AquaHawk**.
+   **AquaHawk Meters**.
 4. Enter your utility hostname, account number, username, and password.
 
 Use only the hostname, such as `city.aquahawk.us`, without `https://` or a path.
@@ -36,13 +36,17 @@ is needed.
 
 ### With Marketplace
 
-Once this repository is published:
+Requires Home Assistant **2026.10.4 or newer**. Add this project as a custom
+repository; a default catalog listing is not required.
+
+[Open AquaHawk Meters in Marketplace](https://my.home-assistant.io/redirect/hacs_repository/?owner=emarrero-personal&repository=aquahawk-meters&category=integration),
+or use the menu:
 
 1. In Home Assistant, open **Settings → Marketplace**.
 2. Add `https://github.com/emarrero-personal/aquahawk-meters` as a custom
    repository with the **Integration** category.
-3. Install **AquaHawk** and restart Home Assistant.
-4. Add **AquaHawk** from **Settings → Devices & services → Add integration**
+3. Install **AquaHawk Meters** and restart Home Assistant.
+4. Add **AquaHawk Meters** from **Settings → Devices & services → Add integration**
    and enter your utility credentials.
 
 ## What you can do with it
@@ -90,6 +94,8 @@ behavior; use a meter's **Daily usage** sensor for calendar-day-to-date usage.
 - [Installation, sensor details, dashboard use, and troubleshooting](docs/integration.md)
 - [Client API and data handling](docs/client.md)
 - [Verified API behavior and fixture provenance](docs/API_CONTRACT.md)
+- [Marketplace validation and releases](docs/releasing.md)
+- [Dependency scanning and security maintenance](SECURITY.md)
 
 ## Development
 

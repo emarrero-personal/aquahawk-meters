@@ -1,9 +1,6 @@
-# home-assistant-aquahawk
+# AquaHawk Meters
 
-[![GitHub Release][releases-shield]][releases]
-[![hacs][hacsbadge]][hacs]
-
-This custom component for Home Assistant adds support for for reading water usage data from AquaHawk.
+This integration adds account and per-meter AquaHawk water usage to Home Assistant.
 
 ## Development and installation
 
@@ -14,8 +11,8 @@ lists the client's additional runtime dependency, `dataclasses-json`.
 
 For a manual installation, copy the whole `custom_components/aquahawk` directory
 into Home Assistant's `config/custom_components/` directory, then restart Home
-Assistant. Home Assistant installs the manifest dependency. When this repository
-is published, its root layout and `hacs.json` support a HACS custom repository.
+Assistant. Home Assistant installs the manifest dependency. For Marketplace installation, follow the [README](../README.md#with-marketplace).
+Home Assistant 2026.10.4 or newer is the supported baseline.
 
 For development, follow the [root instructions](../README.md). One pytest command
 runs both the client and integration suites. The pinned HA test plugin supplies
@@ -26,7 +23,7 @@ installation and do not change production configuration or utility settings.
 
 ## Configuration and discovery
 
-Add AquaHawk through Settings → Devices & services and enter the utility
+Add AquaHawk Meters through Settings → Devices & services and enter the utility
 hostname, account number, username and password. One entry represents an
 account. Its meters are discovered automatically; no manual meter numbers or
 additional logins are needed. Each account has its own session/cookie jar.
@@ -104,7 +101,7 @@ If there are problems while using integration setup, an advanced debug logging c
 
 Once activated, logs can be see by clicking at:
 
-Select `Load Full Home Assistant Log` to see all debug mode logs. Please include as much logs as possible if you open an [issue](https://github.com/ablyler/home-assistant-aquahawk/issues/new?assignees=&labels=&template=issue.md).
+Select `Load Full Home Assistant Log` to see all debug mode logs. Please include as much logs as possible if you open an [issue](https://github.com/emarrero-personal/aquahawk-meters/issues/new?template=issue.md).
 
 [![Home Assistant Logs][ha-logs-badge]][ha-logs]
 
@@ -138,12 +135,7 @@ AquaHawk and other names are trademarks of their respective owners.
 
 [add-integration]: https://my.home-assistant.io/redirect/config_flow_start?domain=aquahawk
 [add-integration-badge]: https://my.home-assistant.io/badges/config_flow_start.svg
-[hacs]: https://hacs.xyz
-[hacs-download]: https://hacs.xyz/docs/setup/download
-[hacsbadge]: https://img.shields.io/badge/HACS-Default-blue.svg?style=flat
 [ha-logs]: https://my.home-assistant.io/redirect/logs
 [ha-logs-badge]: https://my.home-assistant.io/badges/logs.svg
 [ha-service]: https://my.home-assistant.io/redirect/developer_call_service/?service=logger.set_level
 [ha-service-badge]: https://my.home-assistant.io/badges/developer_call_service.svg
-[releases-shield]: https://img.shields.io/github/release/ablyler/home-assistant-aquahawk.svg?style=flat
-[releases]: https://github.com/ablyler/home-assistant-aquahawk/releases

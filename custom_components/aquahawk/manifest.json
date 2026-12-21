@@ -1,14 +1,15 @@
 {
   "domain": "aquahawk",
-  "name": "AquaHawk",
+  "name": "AquaHawk Meters",
   "codeowners": [
-    "@ablyler"
+    "@emarrero-personal"
   ],
   "config_flow": true,
   "dependencies": [],
-  "documentation": "https://github.com/ablyler/home-assistant-aquahawk",
+  "documentation": "https://github.com/emarrero-personal/aquahawk-meters",
+  "integration_type": "hub",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/ablyler/home-assistant-aquahawk/issues",
+  "issue_tracker": "https://github.com/emarrero-personal/aquahawk-meters/issues",
   "requirements": [
     "dataclasses-json==0.6.7"
   ],

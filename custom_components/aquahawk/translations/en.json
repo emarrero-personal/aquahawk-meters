@@ -12,7 +12,7 @@
           "username": "Username of AquaHawk account",
           "password": "Password of AquaHawk account"
         },
-        "description": "Enter your AquaHawk Details.",
+        "description": "Enter your AquaHawk account details.",
         "title": "Authentication"
       },
       "reauth_confirm": {
