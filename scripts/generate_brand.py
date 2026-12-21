@@ -5,8 +5,8 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "branding/aquahawk-meters.png"
-OUTPUT = ROOT / "custom_components/aquahawk/brand"
+SOURCE = ROOT / "branding/aquahawk_meters.png"
+OUTPUT = ROOT / "custom_components/aquahawk_meters/brand"
 
 
 def render(size):

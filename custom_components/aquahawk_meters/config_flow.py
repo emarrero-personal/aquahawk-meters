@@ -78,7 +78,7 @@ class AquahawkConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             except (aiohttp.ClientError, TimeoutError, ValueError):
                 errors["base"] = "cannot_connect"
             if not errors:
-                return self.async_create_entry(title="AquaHawk", data=user_input)
+                return self.async_create_entry(title="AquaHawk Meters", data=user_input)
 
         return self.async_show_form(
             step_id="user", data_schema=AUTH_SCHEMA, errors=errors

@@ -7,7 +7,7 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-INTEGRATION = ROOT / "custom_components" / "aquahawk"
+INTEGRATION = ROOT / "custom_components" / "aquahawk_meters"
 
 
 def build(tag=None):
@@ -20,7 +20,7 @@ def build(tag=None):
     if tag is not None and tag != f"v{version}":
         raise ValueError(f"Release tag must be v{version}, got {tag!r}")
 
-    output = ROOT / "dist" / "aquahawk-meters.zip"
+    output = ROOT / "dist" / "aquahawk_meters.zip"
     output.parent.mkdir(exist_ok=True)
     with ZipFile(output, "w", ZIP_DEFLATED) as archive:
         for path in sorted(INTEGRATION.rglob("*")):

@@ -4,8 +4,8 @@ Async Python client for AquaHawk (Python 3.11+).
 
 ```python
 from datetime import datetime, timedelta, timezone
-from custom_components.aquahawk.aquahawk_client import AquaHawkClient
-from custom_components.aquahawk.aquahawk_client.types import Interval, latest_reading, usage_total
+from custom_components.aquahawk_meters.aquahawk_client import AquaHawkClient
+from custom_components.aquahawk_meters.aquahawk_client.types import Interval, latest_reading, usage_total
 
 async with AquaHawkClient(account, hostname, username, password) as client:
     meters = await client.get_meters()

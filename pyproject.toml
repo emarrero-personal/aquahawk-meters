@@ -3,8 +3,8 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "aquahawk"
-version = "0.0.6"
+name = "aquahawk_meters"
+version = "0.1.0"
 description = "AquaHawk Home Assistant integration with a bundled async client"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -27,7 +27,7 @@ dev = ["ruff", "Pillow"]
 include = ["custom_components", "custom_components.*"]
 
 [tool.setuptools.package-data]
-"custom_components.aquahawk" = ["LICENSE", "NOTICE.md", "manifest.json", "strings.json", "translations/*.json", "brand/*.png"]
+"custom_components.aquahawk_meters" = ["LICENSE", "NOTICE.md", "manifest.json", "strings.json", "translations/*.json", "brand/*.png"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
@@ -37,7 +37,7 @@ pythonpath = ["."]
 addopts = "--import-mode=importlib"
 
 [tool.coverage.run]
-source = ["custom_components.aquahawk"]
+source = ["custom_components.aquahawk_meters"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I"]

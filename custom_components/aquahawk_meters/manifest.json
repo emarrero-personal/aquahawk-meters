@@ -1,17 +1,17 @@
 {
-  "domain": "aquahawk",
+  "domain": "aquahawk_meters",
   "name": "AquaHawk Meters",
   "codeowners": [
     "@emarrero-personal"
   ],
   "config_flow": true,
   "dependencies": [],
-  "documentation": "https://github.com/emarrero-personal/aquahawk-meters",
+  "documentation": "https://github.com/emarrero-personal/aquahawk_meters",
   "integration_type": "hub",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/emarrero-personal/aquahawk-meters/issues",
+  "issue_tracker": "https://github.com/emarrero-personal/aquahawk_meters/issues",
   "requirements": [
     "dataclasses-json==0.6.7"
   ],
-  "version": "0.0.6"
+  "version": "0.1.0"
 }

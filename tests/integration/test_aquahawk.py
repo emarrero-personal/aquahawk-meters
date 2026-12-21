@@ -11,13 +11,16 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.aquahawk import async_setup_entry
-from custom_components.aquahawk.aquahawk_client import AuthenticationError
-from custom_components.aquahawk.aquahawk_client.types import Meter, Usage
-from custom_components.aquahawk.config_flow import validate_auth
-from custom_components.aquahawk.const import DOMAIN, Period
-from custom_components.aquahawk.coordinator import AccountData, AquaHawkCoordinator
-from custom_components.aquahawk.sensor import (
+from custom_components.aquahawk_meters import async_setup_entry
+from custom_components.aquahawk_meters.aquahawk_client import AuthenticationError
+from custom_components.aquahawk_meters.aquahawk_client.types import Meter, Usage
+from custom_components.aquahawk_meters.config_flow import validate_auth
+from custom_components.aquahawk_meters.const import DOMAIN, Period
+from custom_components.aquahawk_meters.coordinator import (
+    AccountData,
+    AquaHawkCoordinator,
+)
+from custom_components.aquahawk_meters.sensor import (
     DESCRIPTIONS,
     AquaHawkMeterSensor,
 )
@@ -64,7 +67,8 @@ def values():
 
 async def test_validate_auth_awaits_and_closes(hass, client):
     with patch(
-        "custom_components.aquahawk.config_flow.AquaHawkClient", return_value=client
+        "custom_components.aquahawk_meters.config_flow.AquaHawkClient",
+        return_value=client,
     ):
         await validate_auth(hass=hass, **CONFIG)
         client.authenticate.assert_awaited_once()
@@ -79,7 +83,8 @@ async def test_connection_diagnostics_exclude_sensitive_details(hass, client, ca
         None, (), status=503, message="sensitive-response-detail"
     )
     with patch(
-        "custom_components.aquahawk.config_flow.AquaHawkClient", return_value=client
+        "custom_components.aquahawk_meters.config_flow.AquaHawkClient",
+        return_value=client,
     ):
         with pytest.raises(aiohttp.ClientResponseError):
             await validate_auth(hass=hass, **CONFIG)
@@ -96,7 +101,8 @@ async def test_connection_diagnostics_exclude_sensitive_details(hass, client, ca
 )
 async def test_config_failure_returns_form(hass, failure, error):
     with patch(
-        "custom_components.aquahawk.config_flow.validate_auth", side_effect=failure
+        "custom_components.aquahawk_meters.config_flow.validate_auth",
+        side_effect=failure,
     ):
         result = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": config_entries.SOURCE_USER}, data=CONFIG
@@ -107,9 +113,14 @@ async def test_config_failure_returns_form(hass, failure, error):
 
 
 async def test_config_success(hass):
+    legacy = MockConfigEntry(domain="aquahawk", data=CONFIG)
+    legacy.add_to_hass(hass)
     with (
-        patch("custom_components.aquahawk.config_flow.validate_auth", new=AsyncMock()),
-        patch("custom_components.aquahawk.async_setup_entry", return_value=True),
+        patch(
+            "custom_components.aquahawk_meters.config_flow.validate_auth",
+            new=AsyncMock(),
+        ),
+        patch("custom_components.aquahawk_meters.async_setup_entry", return_value=True),
     ):
         result = await hass.config_entries.flow.async_init(
             DOMAIN, context={"source": config_entries.SOURCE_USER}, data=CONFIG
@@ -117,6 +128,9 @@ async def test_config_success(hass):
         await hass.async_block_till_done()
     assert result["type"] == "create_entry"
     assert result["data"] == CONFIG
+    assert result["result"].domain == "aquahawk_meters"
+    assert hass.config_entries.async_entries("aquahawk") == [legacy]
+    assert legacy.data == CONFIG
 
 
 async def test_refresh_failures_and_metadata_cache(hass, client, values):
@@ -151,9 +165,9 @@ async def test_setup_discovery_refresh_unload(hass, client, values):
     entry.add_to_hass(hass)
     # Exercise the real HA sensor platform without installing the published client.
     with (
-        patch("custom_components.aquahawk.AquaHawkClient", return_value=client),
+        patch("custom_components.aquahawk_meters.AquaHawkClient", return_value=client),
         patch(
-            "custom_components.aquahawk.coordinator.AquaHawkCoordinator._meter_data",
+            "custom_components.aquahawk_meters.coordinator.AquaHawkCoordinator._meter_data",
             new=AsyncMock(return_value=values),
         ),
         patch(
@@ -169,8 +183,9 @@ async def test_setup_discovery_refresh_unload(hass, client, values):
         entities = er.async_entries_for_config_entry(registry, entry.entry_id)
         assert len(entities) == 14
         ids = {entity.unique_id for entity in entities}
-        assert f"aquahawk-ACCOUNT-01-{Period.PERIOD_TODAY}" in ids
-        assert f"aquahawk-ACCOUNT-01-{Period.PERIOD_THIS_YEAR}" in ids
+        assert all(unique_id.startswith("aquahawk_meters-") for unique_id in ids)
+        assert f"{DOMAIN}-ACCOUNT-01-{Period.PERIOD_TODAY}" in ids
+        assert f"{DOMAIN}-ACCOUNT-01-{Period.PERIOD_THIS_YEAR}" in ids
         assert (
             len(dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id))
             == 2
@@ -239,13 +254,13 @@ async def test_first_refresh_failure_closes_session(hass, client):
     session = aiohttp.ClientSession()
     session_connector = session.connector
     with (
-        patch("custom_components.aquahawk.AquaHawkClient", return_value=client),
+        patch("custom_components.aquahawk_meters.AquaHawkClient", return_value=client),
         patch(
-            "custom_components.aquahawk.async_create_clientsession",
+            "custom_components.aquahawk_meters.async_create_clientsession",
             return_value=session,
         ),
         patch(
-            "custom_components.aquahawk.coordinator.AquaHawkCoordinator.async_config_entry_first_refresh",
+            "custom_components.aquahawk_meters.coordinator.AquaHawkCoordinator.async_config_entry_first_refresh",
             side_effect=ConfigEntryAuthFailed(),
         ),
     ):
@@ -328,7 +343,10 @@ async def test_reauth_preserves_entry(hass):
     entry = MockConfigEntry(domain=DOMAIN, data=CONFIG)
     entry.add_to_hass(hass)
     with (
-        patch("custom_components.aquahawk.config_flow.validate_auth", new=AsyncMock()),
+        patch(
+            "custom_components.aquahawk_meters.config_flow.validate_auth",
+            new=AsyncMock(),
+        ),
         patch(
             "homeassistant.config_entries.ConfigEntries.async_reload",
             new=AsyncMock(return_value=True),

@@ -98,7 +98,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
 
 
 class AquaHawkSensor(CoordinatorEntity, SensorEntity):
-    """Preserve legacy account identity, names and latest-bucket semantics."""
+    """Expose account sensors with the legacy latest-bucket semantics."""
 
     _attr_icon = "mdi:water"
     _attr_native_unit_of_measurement = UnitOfVolume.GALLONS
@@ -111,9 +111,9 @@ class AquaHawkSensor(CoordinatorEntity, SensorEntity):
         super().__init__(coordinator)
         self.period = period
         account = coordinator.client.account_number
-        self._attr_unique_id = f"aquahawk-{account}-{period}"
+        self._attr_unique_id = f"{DOMAIN}-{account}-{period}"
         label = "Yearly" if period == Period.PERIOD_THIS_YEAR else "Today"
-        self._attr_name = f"AquaHawk {label} (account: {account})"
+        self._attr_name = f"AquaHawk Meters {label} (account: {account})"
 
     @property
     def native_value(self):
@@ -139,9 +139,9 @@ class AquaHawkMeterSensor(CoordinatorEntity, SensorEntity):
         )
         # JSON encoding avoids collisions between identifiers containing separators.
         stable_id = json.dumps(identity, separators=(",", ":"))
-        self._attr_unique_id = f"aquahawk-{stable_id}-{description.key}"
+        self._attr_unique_id = f"{DOMAIN}-{stable_id}-{description.key}"
         self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, stable_id)}, name=f"AquaHawk {name}"
+            identifiers={(DOMAIN, stable_id)}, name=f"AquaHawk Meters {name}"
         )
 
     @property

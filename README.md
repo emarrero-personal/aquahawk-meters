@@ -3,14 +3,14 @@
 A[nother] Home Assistant integration for AquaHawk water usage.
 
 <p align="center">
-  <a href="https://github.com/emarrero-personal/aquahawk-meters/stargazers"><img src="https://img.shields.io/github/stars/emarrero-personal/aquahawk-meters?style=for-the-badge&amp;label=Stars&amp;color=d6a102" alt="Stars"></a>
-  <a href="https://github.com/emarrero-personal/aquahawk-meters/releases"><img src="https://img.shields.io/github/downloads/emarrero-personal/aquahawk-meters/total?style=for-the-badge&amp;label=Downloads&amp;color=e8604c" alt="Downloads"></a>
-  <a href="https://github.com/emarrero-personal/aquahawk-meters/releases/latest"><img src="https://img.shields.io/github/v/release/emarrero-personal/aquahawk-meters?style=for-the-badge&amp;label=Version&amp;color=5da3a6" alt="Version"></a>
-  <a href="https://github.com/emarrero-personal/aquahawk-meters/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/emarrero-personal/aquahawk-meters/ci.yml?style=for-the-badge&amp;label=Build&amp;color=3fbf5f&amp;branch=main&amp;event=push" alt="Build"></a>
+  <a href="https://github.com/emarrero-personal/aquahawk_meters/stargazers"><img src="https://img.shields.io/github/stars/emarrero-personal/aquahawk_meters?style=for-the-badge&amp;label=Stars&amp;color=d6a102" alt="Stars"></a>
+  <a href="https://github.com/emarrero-personal/aquahawk_meters/releases"><img src="https://img.shields.io/github/downloads/emarrero-personal/aquahawk_meters/total?style=for-the-badge&amp;label=Downloads&amp;color=e8604c" alt="Downloads"></a>
+  <a href="https://github.com/emarrero-personal/aquahawk_meters/releases/latest"><img src="https://img.shields.io/github/v/release/emarrero-personal/aquahawk_meters?style=for-the-badge&amp;label=Version&amp;color=5da3a6" alt="Version"></a>
+  <a href="https://github.com/emarrero-personal/aquahawk_meters/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/emarrero-personal/aquahawk_meters/ci.yml?style=for-the-badge&amp;label=Build&amp;color=3fbf5f&amp;branch=main&amp;event=push" alt="Build"></a>
 </p>
 
 <p align="center">
-  <img src="branding/aquahawk-meters.png" alt="AquaHawk Meters hawk and water-drop icon" width="160">
+  <img src="branding/aquahawk_meters.png" alt="AquaHawk Meters hawk and water-drop icon" width="160">
 </p>
 
 ### First, a shout out
@@ -27,7 +27,7 @@ The integration appears as **AquaHawk Meters** in Home Assistant.
 
 ### Manual installation
 
-1. Copy the entire `custom_components/aquahawk` folder from this repository into
+1. Copy the entire `custom_components/aquahawk_meters` folder from this repository into
    your Home Assistant `config/custom_components/` directory.
 2. Restart Home Assistant.
 3. Go to **Settings → Devices & services → Add integration** and select
@@ -43,15 +43,38 @@ is needed.
 Requires Home Assistant **2026.10.4 or newer**. Add this project as a custom
 repository; a default catalog listing is not required.
 
-[Open AquaHawk Meters in Marketplace](https://my.home-assistant.io/redirect/hacs_repository/?owner=emarrero-personal&repository=aquahawk-meters&category=integration),
+[Open AquaHawk Meters in Marketplace](https://my.home-assistant.io/redirect/hacs_repository/?owner=emarrero-personal&repository=aquahawk_meters&category=integration),
 or use the menu:
 
 1. In Home Assistant, open **Settings → Marketplace**.
-2. Add `https://github.com/emarrero-personal/aquahawk-meters` as a custom
+2. Add `https://github.com/emarrero-personal/aquahawk_meters` as a custom
    repository with the **Integration** category.
 3. Install **AquaHawk Meters** and restart Home Assistant.
 4. Add **AquaHawk Meters** from **Settings → Devices & services → Add integration**
    and enter your utility credentials.
+
+## Moving from the old `aquahawk` domain
+
+Version 0.1.0 uses the integration domain `aquahawk_meters`. The repository and
+release archive also use underscores: `aquahawk_meters` and
+`aquahawk_meters.zip`. The display name remains **AquaHawk Meters**.
+
+If you installed the original integration or an earlier version of this fork:
+
+1. Back up Home Assistant and note the entities used by dashboards, automations,
+   and water statistics.
+2. Disable the old **AquaHawk** entry under **Settings → Devices & services**.
+   Keep it if you need its existing entity records; this update does not delete it.
+3. Install this version through Marketplace, or copy the new
+   `custom_components/aquahawk_meters` directory for a manual installation.
+   Restart Home Assistant.
+4. Add **AquaHawk Meters** again with your utility credentials.
+5. Update dashboards, automations, and water sources to use the new entities.
+   Avoid counting the same water through both integrations.
+
+The new domain creates separate config entries, devices, and entity identities.
+Old history and statistics are not transferred automatically. Reauthentication
+updates an entry within the new domain; it does not convert an old entry.
 
 ## What you can do with it
 
@@ -61,7 +84,7 @@ or use the menu:
 | **See the physical meter reading** | The newest valid cumulative reading and a **Last meter reading** timestamp for each meter. |
 | **Track recent consumption** | **Daily usage** and **Last 24 hours** sensors for each meter. |
 | **Compare longer periods** | **Monthly usage** and **Yearly usage** sensors for each meter. Monthly usage follows the calendar month, rather than your billing cycle. |
-| **Keep existing account history** | The original account **Today** and **Yearly** sensors retain their identities and behavior. |
+| **See account totals alongside meters** | Account **Today** and **Yearly** sensors retain the original calculation behavior. |
 
 ## Configure
 
@@ -118,7 +141,7 @@ ruff format --check custom_components tests
 One test run covers the client and integration using local HTTP mocks and
 sanitized fixtures. Utility credentials are not required. GitHub CI runs the
 same tests and lint checks. The client lives inside
-`custom_components/aquahawk/aquahawk_client`, so changes to both parts are tested
+`custom_components/aquahawk_meters/aquahawk_client`, so changes to both parts are tested
 together.
 
 ## Sources and credits

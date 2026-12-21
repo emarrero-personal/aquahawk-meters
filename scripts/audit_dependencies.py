@@ -15,7 +15,7 @@ def requirements(scope):
     """Read the source manifests so the audit cannot drift from their requirements."""
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())
     integration = json.loads(
-        (ROOT / "custom_components/aquahawk/manifest.json").read_text()
+        (ROOT / "custom_components/aquahawk_meters/manifest.json").read_text()
     )
     dependencies = set(project["project"]["dependencies"])
     dependencies.update(project["build-system"]["requires"])

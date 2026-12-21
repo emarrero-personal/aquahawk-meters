@@ -25,7 +25,7 @@ jobs:
           cache-dependency-path: |
             pyproject.toml
             requirements-security.txt
-            custom_components/aquahawk/manifest.json
+            custom_components/aquahawk_meters/manifest.json
       - name: Install audit tooling
         run: python -m pip install -r requirements-security.txt
       - name: Audit all dependency chains

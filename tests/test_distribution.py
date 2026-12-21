@@ -12,8 +12,8 @@ from scripts import build_release
 @pytest.fixture
 def release_tree(tmp_path, monkeypatch):
     original = build_release.ROOT
-    integration = tmp_path / "custom_components/aquahawk"
-    shutil.copytree(original / "custom_components/aquahawk", integration)
+    integration = tmp_path / "custom_components/aquahawk_meters"
+    shutil.copytree(original / "custom_components/aquahawk_meters", integration)
     for name in ("LICENSE", "NOTICE.md", "pyproject.toml"):
         shutil.copyfile(original / name, tmp_path / name)
     monkeypatch.setattr(build_release, "ROOT", tmp_path)
@@ -22,7 +22,7 @@ def release_tree(tmp_path, monkeypatch):
 
 
 def test_install_archive_contains_bundled_runtime_and_licenses(release_tree):
-    (release_tree / "custom_components/aquahawk/local.pyc").write_bytes(b"cache")
+    (release_tree / "custom_components/aquahawk_meters/local.pyc").write_bytes(b"cache")
     with ZipFile(build_release.build()) as archive:
         files = set(archive.namelist())
         required = {
@@ -40,19 +40,21 @@ def test_install_archive_contains_bundled_runtime_and_licenses(release_tree):
             "LICENSE",
             "NOTICE.md",
         }
-        assert {f"custom_components/aquahawk/{name}" for name in required} <= files
+        assert {
+            f"custom_components/aquahawk_meters/{name}" for name in required
+        } <= files
         assert {"LICENSE", "NOTICE.md"} <= files
         assert all(
             name in {"LICENSE", "NOTICE.md"}
-            or name.startswith("custom_components/aquahawk/")
+            or name.startswith("custom_components/aquahawk_meters/")
             for name in files
         )
         assert not any(name.endswith(".pyc") for name in files)
         assert archive.read("LICENSE") == archive.read(
-            "custom_components/aquahawk/LICENSE"
+            "custom_components/aquahawk_meters/LICENSE"
         )
         assert archive.read("NOTICE.md") == archive.read(
-            "custom_components/aquahawk/NOTICE.md"
+            "custom_components/aquahawk_meters/NOTICE.md"
         )
 
 
@@ -63,7 +65,7 @@ def test_wrong_tag_cannot_create_release(release_tree):
 
 
 def test_mismatched_versions_cannot_create_release(release_tree):
-    manifest = release_tree / "custom_components/aquahawk/manifest.json"
+    manifest = release_tree / "custom_components/aquahawk_meters/manifest.json"
     data = json.loads(manifest.read_text())
     data["version"] = "99.0.0"
     manifest.write_text(json.dumps(data))

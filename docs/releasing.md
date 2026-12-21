@@ -2,11 +2,12 @@
 
 ## Distribution
 
-This repository contains one integration, `custom_components/aquahawk`. All
+This repository contains one integration, `custom_components/aquahawk_meters`. All
 runtime code, the bundled client, translations, and brand assets live there.
-Keep the `aquahawk` domain and directory name: they preserve existing config
-entries, devices, entities, and history when replacing the original integration.
-Install either this project or the original integration, not both.
+The integration domain and directory name are `aquahawk_meters`, separate from
+the original `aquahawk` integration. This gives the fork its own identity and
+brand lookup. Existing `aquahawk` entries are not migrated automatically; follow
+the [transition instructions](../README.md#moving-from-the-old-aquahawk-domain).
 
 The display name is **AquaHawk Meters**. The repository manifest, `hacs.json`,
 uses the standard subdirectory layout and requires Home Assistant 2026.10.4,
@@ -48,25 +49,25 @@ To run hassfest locally with Docker (or replace `docker` with `podman`):
 docker run --rm -v "$PWD:/github/workspace:ro" ghcr.io/home-assistant/hassfest
 ```
 
-The hawk-and-water-drop artwork is kept in `branding/aquahawk-meters.png`.
+The hawk-and-water-drop artwork is kept in `branding/aquahawk_meters.png`.
 Run `python scripts/generate_brand.py` to export its 256px and 512px icons while
 preserving transparency. Both PNG sizes are included in source
 installs, wheels, and manual-install archives and use the repository's MIT license.
 
 ## Publish a release
 
-1. Update `version` in both `custom_components/aquahawk/manifest.json` and
+1. Update `version` in both `custom_components/aquahawk_meters/manifest.json` and
    `pyproject.toml`. Keep their values equal.
 2. Run local validation, then commit and push the changes. Wait for CI to pass.
 3. Open **Actions → Release → Run workflow**, select the branch or tag to
-   release, and enter its matching version tag, for example `v0.0.6` for version
-   `0.0.6`. Alternatively, create and push the matching tag to trigger the same
+   release, and enter its matching version tag, for example `v0.1.0` for version
+   `0.1.0`. Alternatively, create and push the matching tag to trigger the same
    workflow automatically.
 4. The workflow checks both versions and refuses an existing tag that points
    to another commit, then reruns CI. After all checks pass it creates the tag
-   if needed and publishes a GitHub release with `aquahawk-meters.zip`, generated
+   if needed and publishes a GitHub release with `aquahawk_meters.zip`, generated
    release notes, and the selected commit as its target. Its contents start at
-   `custom_components/aquahawk/`, ready to extract into the HA configuration
+   `custom_components/aquahawk_meters/`, ready to extract into the HA configuration
    directory, with the MIT license and upstream attribution notice alongside it.
 5. Check the release installation on a test instance: discovery, setup,
    reauthentication, refresh, unload/reload, and retained account identities.

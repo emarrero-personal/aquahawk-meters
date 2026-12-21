@@ -8,12 +8,12 @@ import aiohttp
 import pytest
 from aiohttp import web
 
-from custom_components.aquahawk.aquahawk_client import (
+from custom_components.aquahawk_meters.aquahawk_client import (
     AquaHawkClient,
     AuthenticationError,
 )
-from custom_components.aquahawk.aquahawk_client.client import ResponseError
-from custom_components.aquahawk.aquahawk_client.types import (
+from custom_components.aquahawk_meters.aquahawk_client.client import ResponseError
+from custom_components.aquahawk_meters.aquahawk_client.types import (
     Interval,
     Usage,
     calendar_start,
@@ -278,7 +278,7 @@ def test_reading_bad_time_shape_and_fractional_rainfall():
     row["timestamp"] = "2026-12-21T12:00:00Z"
     row["waterUseReading"] = {"num": 1, "gallons": None}
     assert latest_reading(Usage.from_dict(data)) is None
-    from custom_components.aquahawk.aquahawk_client.types import Rainfall
+    from custom_components.aquahawk_meters.aquahawk_client.types import Rainfall
 
     rainfall = Rainfall.from_dict(
         {
@@ -311,7 +311,7 @@ def test_window_gap_conflict_and_extra_end():
 
 
 def test_optional_meter_metadata_and_partial_metrics():
-    from custom_components.aquahawk.aquahawk_client.types import (
+    from custom_components.aquahawk_meters.aquahawk_client.types import (
         Meter,
         Rainfall,
         WaterUsage,

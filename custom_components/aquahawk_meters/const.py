@@ -1,6 +1,6 @@
 from enum import Enum
 
-DOMAIN = "aquahawk"
+DOMAIN = "aquahawk_meters"
 
 CONF_HOSTNAME = "hostname"
 CONF_ACCOUNT_NUMBER = "account_number"
