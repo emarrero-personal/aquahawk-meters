@@ -53,29 +53,6 @@ or use the menu:
 4. Add **AquaHawk Meters** from **Settings → Devices & services → Add integration**
    and enter your utility credentials.
 
-## Moving from the old `aquahawk` domain
-
-Version 0.1.0 uses the integration domain `aquahawk_meters`. The repository and
-release archive also use underscores: `aquahawk_meters` and
-`aquahawk_meters.zip`. The display name remains **AquaHawk Meters**.
-
-If you installed the original integration or an earlier version of this fork:
-
-1. Back up Home Assistant and note the entities used by dashboards, automations,
-   and water statistics.
-2. Disable the old **AquaHawk** entry under **Settings → Devices & services**.
-   Keep it if you need its existing entity records; this update does not delete it.
-3. Install this version through Marketplace, or copy the new
-   `custom_components/aquahawk_meters` directory for a manual installation.
-   Restart Home Assistant.
-4. Add **AquaHawk Meters** again with your utility credentials.
-5. Update dashboards, automations, and water sources to use the new entities.
-   Avoid counting the same water through both integrations.
-
-The new domain creates separate config entries, devices, and entity identities.
-Old history and statistics are not transferred automatically. Reauthentication
-updates an entry within the new domain; it does not convert an old entry.
-
 ## What you can do with it
 
 | Use case | What Home Assistant shows |
