@@ -19,7 +19,7 @@ test = [
     "pytest-aiohttp",
     "pytest-cov",
     "pytest-homeassistant-custom-component==0.13.375",
-    "habluetooth==7.1.2",
+    "habluetooth==9.0.0",
 ]
 dev = ["ruff", "Pillow"]
 
