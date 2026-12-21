@@ -1,0 +1,42 @@
+{
+  "success": true,
+  "message": "success",
+  "total": 2,
+  "meters": [
+    {
+      "meterNumber": "METER-01",
+      "accountNumber": "ACCOUNT-01",
+      "accountId": {
+        "_id": "account-id-01",
+        "accountNumber": "ACCOUNT-01"
+      },
+      "districtName": "example",
+      "meterType": "neptune",
+      "meterDescription": ".75 in Water",
+      "attributes": {
+        "Meter Function": "Water",
+        "Meter Type": "Neptune"
+      },
+      "radioNumber": "RADIO-01",
+      "active": true,
+      "units": "Gallons"
+    },
+    {
+      "meterNumber": "METER-02",
+      "accountNumber": "ACCOUNT-01",
+      "accountId": {
+        "_id": "account-id-01",
+        "accountNumber": "ACCOUNT-01"
+      },
+      "districtName": "example",
+      "meterType": "neptune",
+      "meterDescription": ".75 in Irrigation",
+      "attributes": {
+        "Meter Function": "Irrigation",
+        "Meter Type": "Neptune"
+      },
+      "radioNumber": "RADIO-02",
+      "active": true
+    }
+  ]
+}

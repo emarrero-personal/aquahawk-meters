@@ -1,0 +1,165 @@
+"""Shared account and meter refreshes."""
+
+import asyncio
+import logging
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+import aiohttp
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+from .aquahawk_client import AquaHawkClient, AuthenticationError
+from .aquahawk_client.client import ResponseError
+from .aquahawk_client.types import (
+    Interval,
+    Meter,
+    Usage,
+    calendar_start,
+    latest_reading,
+    usage_total,
+    valid_number,
+)
+from .const import Period
+
+_LOGGER = logging.getLogger(__name__)
+DATA_ERRORS = (
+    aiohttp.ClientError,
+    TimeoutError,
+    ResponseError,
+    ValueError,
+    TypeError,
+    KeyError,
+)
+
+
+@dataclass
+class AccountData:
+    account: dict = field(default_factory=dict)
+    meters: dict[str, Meter] = field(default_factory=dict)
+    values: dict[str, dict] = field(default_factory=dict)
+
+
+def latest_usage(usage):
+    """Keep the legacy latest-bucket semantics, skipping empty trailing rows."""
+    rows = [
+        row
+        for row in usage.timeseries
+        if row.water_use is not None and valid_number(row.water_use.gallons)
+    ]
+    return max(rows, key=lambda row: row.start_time).water_use.gallons if rows else None
+
+
+class AquaHawkCoordinator(DataUpdateCoordinator[AccountData]):
+    def __init__(self, hass, entry, client: AquaHawkClient, session):
+        super().__init__(
+            hass,
+            _LOGGER,
+            config_entry=entry,
+            name="AquaHawk",
+            update_interval=timedelta(minutes=5),
+        )
+        self.client = client
+        self.session = session
+        self.meters = {}
+        self._metadata_updated = None
+        self._requests = asyncio.Semaphore(2)
+
+    async def async_shutdown(self):
+        await super().async_shutdown()
+        await self.client.close()
+        self.session.detach()
+
+    async def _meter_data(self, meter, now):
+        async with self._requests:
+            # Hourly observations supply physical readings and a complete 24h window.
+            hourly = await self.client.get_usage_window(
+                now - timedelta(hours=48),
+                now,
+                Interval.ONE_HOUR,
+                meter_number=meter.meter_number,
+            )
+            zones = {row.timezone for row in hourly.timeseries}
+            if len(zones) != 1:
+                raise ValueError("Missing or inconsistent provider timezone")
+            local_now = now.astimezone(ZoneInfo(zones.pop()))
+            year_start = calendar_start(local_now, "year")
+            daily = (
+                await self.client.get_usage_window(
+                    year_start,
+                    local_now,
+                    Interval.ONE_DAY,
+                    meter_number=meter.meter_number,
+                )
+                if year_start < local_now
+                else Usage(True, "success", 0, [])
+            )
+            reading = latest_reading(hourly)
+            if reading and not now - timedelta(hours=48) <= reading.timestamp <= now:
+                reading = None
+            values = {
+                "reading": reading.gallons if reading else None,
+                "reading_time": reading.timestamp if reading else None,
+                "last_24_hours": usage_total(hourly, now - timedelta(hours=24), now),
+            }
+            for key, period in [
+                ("daily", "day"),
+                ("monthly", "month"),
+                ("yearly", "year"),
+            ]:
+                start = calendar_start(local_now, period)
+                values[key] = (
+                    usage_total(daily, start, local_now, partial_end=True)
+                    if start < local_now
+                    else None
+                )
+            return values
+
+    async def _async_update_data(self):
+        now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+        try:
+            await self.client.authenticate()
+            if (
+                self._metadata_updated is None
+                or now - self._metadata_updated >= timedelta(hours=24)
+            ):
+                try:
+                    discovered = await self.client.get_meters()
+                except DATA_ERRORS:
+                    # Accounts without meter details still retain their aggregates.
+                    # Keep any previously discovered identities and retry next refresh.
+                    _LOGGER.warning("AquaHawk meter discovery failed")
+                else:
+                    self.meters = {meter.meter_number: meter for meter in discovered}
+                    self._metadata_updated = now
+            data = AccountData(meters=dict(self.meters))
+            data.account[Period.PERIOD_TODAY] = latest_usage(
+                await self.client.get_usage_today()
+            )
+            data.account[Period.PERIOD_THIS_YEAR] = latest_usage(
+                await self.client.get_usage_this_year()
+            )
+
+            async def fetch(meter):
+                try:
+                    data.values[meter.meter_number] = await self._meter_data(meter, now)
+                except AuthenticationError:
+                    raise
+                except DATA_ERRORS:
+                    # Do not retain stale state or imply success for a failed meter.
+                    data.values[meter.meter_number] = {}
+                    _LOGGER.warning("AquaHawk meter refresh failed")
+
+            results = await asyncio.gather(
+                *(fetch(meter) for meter in self.meters.values()),
+                return_exceptions=True,
+            )
+            for result in results:
+                if isinstance(result, BaseException):
+                    raise result
+            return data
+        except AuthenticationError as err:
+            raise ConfigEntryAuthFailed("AquaHawk authentication failed") from err
+        except DATA_ERRORS as err:
+            raise UpdateFailed("AquaHawk refresh failed") from err

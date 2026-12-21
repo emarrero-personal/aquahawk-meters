@@ -1,0 +1,377 @@
+from datetime import datetime, timezone
+from unittest.mock import AsyncMock, Mock, patch
+
+import aiohttp
+import pytest
+from homeassistant import config_entries
+from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.update_coordinator import UpdateFailed
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.aquahawk import async_setup_entry
+from custom_components.aquahawk.aquahawk_client import AuthenticationError
+from custom_components.aquahawk.aquahawk_client.types import Meter, Usage
+from custom_components.aquahawk.config_flow import validate_auth
+from custom_components.aquahawk.const import DOMAIN, Period
+from custom_components.aquahawk.coordinator import AccountData, AquaHawkCoordinator
+from custom_components.aquahawk.sensor import (
+    DESCRIPTIONS,
+    AquaHawkMeterSensor,
+)
+
+CONFIG = {
+    "hostname": "example.aquahawk.us",
+    "account_number": "ACCOUNT-01",
+    "username": "user",
+    "password": "pass",
+}
+
+
+@pytest.fixture(autouse=True)
+def custom(enable_custom_integrations):
+    pass
+
+
+@pytest.fixture
+def client():
+    client = Mock()
+    client.account_number = "ACCOUNT-01"
+    client.hostname = "example.aquahawk.us"
+    client.authenticate = AsyncMock()
+    client.close = AsyncMock()
+    client.get_meters = AsyncMock(
+        return_value=[Meter("METER-01", "Water"), Meter("METER-02", "Irrigation")]
+    )
+    client.get_usage_today = AsyncMock(return_value=Usage(True, "success", 0, []))
+    client.get_usage_this_year = AsyncMock(return_value=Usage(True, "success", 0, []))
+    return client
+
+
+@pytest.fixture
+def values():
+    return {
+        "reading": 12345.5,
+        "reading_time": datetime(2026, 12, 21, 12, tzinfo=timezone.utc),
+        "daily": 12,
+        "last_24_hours": 100,
+        "monthly": 200,
+        "yearly": 300,
+    }
+
+
+async def test_validate_auth_awaits_and_closes(hass, client):
+    with patch(
+        "custom_components.aquahawk.config_flow.AquaHawkClient", return_value=client
+    ):
+        await validate_auth(hass=hass, **CONFIG)
+        client.authenticate.assert_awaited_once()
+        # Validation detaches its temporary session on success and failure.
+        client.authenticate.side_effect = AuthenticationError()
+        with pytest.raises(AuthenticationError):
+            await validate_auth(hass=hass, **CONFIG)
+
+
+async def test_connection_diagnostics_exclude_sensitive_details(hass, client, caplog):
+    client.authenticate.side_effect = aiohttp.ClientResponseError(
+        None, (), status=503, message="sensitive-response-detail"
+    )
+    with patch(
+        "custom_components.aquahawk.config_flow.AquaHawkClient", return_value=client
+    ):
+        with pytest.raises(aiohttp.ClientResponseError):
+            await validate_auth(hass=hass, **CONFIG)
+    assert "ClientResponseError (HTTP status: 503)" in caplog.text
+    assert "sensitive-response-detail" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "failure,error",
+    [
+        (AuthenticationError(), "auth"),
+        (aiohttp.ClientConnectionError(), "cannot_connect"),
+    ],
+)
+async def test_config_failure_returns_form(hass, failure, error):
+    with patch(
+        "custom_components.aquahawk.config_flow.validate_auth", side_effect=failure
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}, data=CONFIG
+        )
+    assert result["type"] == "form"
+    assert result["errors"] == {"base": error}
+    assert not hass.config_entries.async_entries(DOMAIN)
+
+
+async def test_config_success(hass):
+    with (
+        patch("custom_components.aquahawk.config_flow.validate_auth", new=AsyncMock()),
+        patch("custom_components.aquahawk.async_setup_entry", return_value=True),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER}, data=CONFIG
+        )
+        await hass.async_block_till_done()
+    assert result["type"] == "create_entry"
+    assert result["data"] == CONFIG
+
+
+async def test_refresh_failures_and_metadata_cache(hass, client, values):
+    entry = MockConfigEntry(domain=DOMAIN, data=CONFIG)
+    entry.add_to_hass(hass)
+    session = Mock(close=AsyncMock())
+    coordinator = AquaHawkCoordinator(hass, entry, client, session)
+
+    async def fetch(meter, now):
+        if meter.meter_number == "METER-02":
+            raise aiohttp.ClientConnectionError()
+        return values
+
+    coordinator._meter_data = fetch
+    data = await coordinator._async_update_data()
+    assert data.values["METER-01"]["reading"] == 12345.5
+    assert data.values["METER-02"] == {}
+    await coordinator._async_update_data()
+    client.get_meters.assert_awaited_once()
+    client.authenticate.side_effect = AuthenticationError()
+    with pytest.raises(ConfigEntryAuthFailed):
+        await coordinator._async_update_data()
+    client.authenticate.side_effect = aiohttp.ClientConnectionError()
+    with pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
+    await coordinator.async_shutdown()
+    session.detach.assert_called_once()
+
+
+async def test_setup_discovery_refresh_unload(hass, client, values):
+    entry = MockConfigEntry(domain=DOMAIN, data=CONFIG)
+    entry.add_to_hass(hass)
+    # Exercise the real HA sensor platform without installing the published client.
+    with (
+        patch("custom_components.aquahawk.AquaHawkClient", return_value=client),
+        patch(
+            "custom_components.aquahawk.coordinator.AquaHawkCoordinator._meter_data",
+            new=AsyncMock(return_value=values),
+        ),
+        patch(
+            "homeassistant.requirements.async_get_integration_with_requirements",
+            wraps=__import__(
+                "homeassistant.loader", fromlist=["async_get_integration"]
+            ).async_get_integration,
+        ),
+    ):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        registry = er.async_get(hass)
+        entities = er.async_entries_for_config_entry(registry, entry.entry_id)
+        assert len(entities) == 14
+        ids = {entity.unique_id for entity in entities}
+        assert f"aquahawk-ACCOUNT-01-{Period.PERIOD_TODAY}" in ids
+        assert f"aquahawk-ACCOUNT-01-{Period.PERIOD_THIS_YEAR}" in ids
+        assert (
+            len(dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id))
+            == 2
+        )
+        reading_entities = [e for e in entities if e.unique_id.endswith("-reading")]
+        for entity in reading_entities:
+            state = hass.states.get(entity.entity_id)
+            assert state.state == "12345.5"
+            assert state.attributes["state_class"] == "total_increasing"
+            assert state.attributes["unit_of_measurement"] == "gal"
+        coordinator = hass.data[DOMAIN][entry.entry_id]
+        coordinator.async_set_updated_data(
+            AccountData(
+                meters=coordinator.meters, values={"METER-01": values, "METER-02": {}}
+            )
+        )
+        await hass.async_block_till_done()
+        assert (
+            sum(
+                hass.states.get(e.entity_id).state == STATE_UNAVAILABLE
+                for e in reading_entities
+            )
+            == 1
+        )
+        # Metadata discovery adds a new device without reassigning old history.
+        client.get_meters.return_value.append(Meter("METER-03", "Water"))
+        coordinator.meters = {m.meter_number: m for m in client.get_meters.return_value}
+        coordinator.async_set_updated_data(
+            AccountData(
+                meters=coordinator.meters,
+                values={m: values for m in coordinator.meters},
+            )
+        )
+        await hass.async_block_till_done()
+        entities = er.async_entries_for_config_entry(registry, entry.entry_id)
+        assert len(entities) == 20
+        assert ids <= {entity.unique_id for entity in entities}
+        ids = {entity.unique_id for entity in entities}
+        # Removing a meter makes it unavailable while registry identity survives.
+        remaining = {
+            key: meter for key, meter in coordinator.meters.items() if key != "METER-01"
+        }
+        coordinator.async_set_updated_data(
+            AccountData(meters=remaining, values={key: values for key in remaining})
+        )
+        await hass.async_block_till_done()
+        removed = next(e for e in reading_entities if "METER-01" in e.unique_id)
+        assert hass.states.get(removed.entity_id).state == STATE_UNAVAILABLE
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        assert entry.entry_id not in hass.data[DOMAIN]
+        assert coordinator.session.closed
+        # Repeat setup keeps the device/entity registry identities.
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert {
+            e.unique_id
+            for e in er.async_entries_for_config_entry(registry, entry.entry_id)
+        } == ids
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_first_refresh_failure_closes_session(hass, client):
+    entry = MockConfigEntry(domain=DOMAIN, data=CONFIG)
+    entry.add_to_hass(hass)
+    client.authenticate.side_effect = AuthenticationError()
+    session = aiohttp.ClientSession()
+    session_connector = session.connector
+    with (
+        patch("custom_components.aquahawk.AquaHawkClient", return_value=client),
+        patch(
+            "custom_components.aquahawk.async_create_clientsession",
+            return_value=session,
+        ),
+        patch(
+            "custom_components.aquahawk.coordinator.AquaHawkCoordinator.async_config_entry_first_refresh",
+            side_effect=ConfigEntryAuthFailed(),
+        ),
+    ):
+        with pytest.raises(ConfigEntryAuthFailed):
+            await async_setup_entry(hass, entry)
+    assert session.closed
+    # A plain test session owns its connector; the HA helper shares one.
+    await session_connector.close()
+    assert entry.entry_id not in hass.data.get(DOMAIN, {})
+    client.close.assert_awaited_once()
+
+
+async def test_identity_isolation_and_no_readings(hass, client):
+    entry = MockConfigEntry(domain=DOMAIN, data=CONFIG)
+    entry.add_to_hass(hass)
+    coordinator = AquaHawkCoordinator(hass, entry, client, Mock(close=AsyncMock()))
+    coordinator.async_set_updated_data(AccountData())
+    sensor = AquaHawkMeterSensor(
+        coordinator, Meter("ONE", "Water"), "Water", DESCRIPTIONS[0]
+    )
+    assert not sensor.available
+    assert sensor.native_value is None
+    other_client = Mock(account_number="ACCOUNT-01", hostname="other.aquahawk.us")
+    other = Mock(data=AccountData(), client=other_client)
+    other_sensor = AquaHawkMeterSensor(
+        other, Meter("ONE", "Water"), "Water", DESCRIPTIONS[0]
+    )
+    assert sensor.unique_id != other_sensor.unique_id
+    await coordinator.async_shutdown()
+
+
+async def test_real_meter_windows_and_reading(hass, client):
+    import json
+    from pathlib import Path
+
+    entry = MockConfigEntry(domain=DOMAIN, data=CONFIG)
+    entry.add_to_hass(hass)
+    coordinator = AquaHawkCoordinator(hass, entry, client, Mock())
+    usage = [
+        Usage.from_dict(
+            json.loads(
+                (
+                    Path(__file__).parent / "fixtures" / f"water-{interval}.json"
+                ).read_text()
+            )
+        )
+        for interval in ["hour", "day"]
+    ]
+    client.get_usage_window = AsyncMock(side_effect=usage)
+    values = await coordinator._meter_data(
+        Meter("METER-01", "Water"), datetime(2026, 12, 21, 18, tzinfo=timezone.utc)
+    )
+    assert values["reading"] == 2345
+    assert values["reading_time"] == datetime(2026, 12, 21, 12, tzinfo=timezone.utc)
+    assert values["daily"] == 24
+    assert values["last_24_hours"] is None  # six hours of utility ingestion lag
+    assert values["monthly"] is None  # fixture does not cover a full month
+    assert values["yearly"] is None
+    assert client.get_usage_window.call_count == 2
+    await coordinator.async_shutdown()
+
+
+async def test_empty_discovery_and_failed_discovery_preserve_aggregates(hass, client):
+    entry = MockConfigEntry(domain=DOMAIN, data=CONFIG)
+    entry.add_to_hass(hass)
+    coordinator = AquaHawkCoordinator(hass, entry, client, Mock())
+    client.get_meters.return_value = []
+    data = await coordinator._async_update_data()
+    assert data.meters == {}
+    assert set(data.account) == {Period.PERIOD_TODAY, Period.PERIOD_THIS_YEAR}
+    coordinator._metadata_updated = None
+    client.get_meters.side_effect = aiohttp.ClientResponseError(None, (), status=404)
+    data = await coordinator._async_update_data()
+    assert data.meters == {}
+    client.get_usage_today.assert_awaited()
+    await coordinator.async_shutdown()
+
+
+async def test_reauth_preserves_entry(hass):
+    entry = MockConfigEntry(domain=DOMAIN, data=CONFIG)
+    entry.add_to_hass(hass)
+    with (
+        patch("custom_components.aquahawk.config_flow.validate_auth", new=AsyncMock()),
+        patch(
+            "homeassistant.config_entries.ConfigEntries.async_reload",
+            new=AsyncMock(return_value=True),
+        ),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={
+                "source": config_entries.SOURCE_REAUTH,
+                "entry_id": entry.entry_id,
+            },
+            data=CONFIG,
+        )
+        assert result["step_id"] == "reauth_confirm"
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"username": "new-user", "password": "new-pass"}
+        )
+        await hass.async_block_till_done()
+    assert result["type"] == "abort"
+    assert result["reason"] == "reauth_successful"
+    assert len(hass.config_entries.async_entries(DOMAIN)) == 1
+    assert entry.data["username"] == "new-user"
+    assert entry.data["account_number"] == CONFIG["account_number"]
+
+
+async def test_midnight_does_not_discard_physical_reading(hass, client):
+    import json
+    from pathlib import Path
+
+    entry = MockConfigEntry(domain=DOMAIN, data=CONFIG)
+    entry.add_to_hass(hass)
+    coordinator = AquaHawkCoordinator(hass, entry, client, Mock())
+    hourly = Usage.from_dict(
+        json.loads((Path(__file__).parent / "fixtures" / "water-hour.json").read_text())
+    )
+    reading_row = next(row for row in hourly.timeseries if row.water_use_reading)
+    reading_row.timestamp = "2027-01-01T04:00:00Z"
+    client.get_usage_window = AsyncMock(return_value=hourly)
+    values = await coordinator._meter_data(
+        Meter("METER-01", "Water"), datetime(2027, 1, 1, 5, tzinfo=timezone.utc)
+    )
+    assert values["reading"] == 2345
+    assert values["daily"] is None
+    assert values["yearly"] is None
+    client.get_usage_window.assert_awaited_once()
+    await coordinator.async_shutdown()

@@ -1,0 +1,159 @@
+"""Account-compatible and automatically discovered meter sensors."""
+
+import json
+from collections import Counter
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
+from homeassistant.const import UnitOfVolume
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
+
+from .const import DOMAIN, Period
+
+DESCRIPTIONS = (
+    SensorEntityDescription(
+        key="reading",
+        translation_key="reading",
+        native_unit_of_measurement=UnitOfVolume.GALLONS,
+        suggested_unit_of_measurement=UnitOfVolume.GALLONS,
+        device_class=SensorDeviceClass.WATER,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        suggested_display_precision=1,
+    ),
+    SensorEntityDescription(
+        key="daily",
+        translation_key="daily",
+        native_unit_of_measurement=UnitOfVolume.GALLONS,
+        suggested_unit_of_measurement=UnitOfVolume.GALLONS,
+        device_class=SensorDeviceClass.WATER,
+        suggested_display_precision=1,
+    ),
+    SensorEntityDescription(
+        key="last_24_hours",
+        translation_key="last_24_hours",
+        native_unit_of_measurement=UnitOfVolume.GALLONS,
+        suggested_unit_of_measurement=UnitOfVolume.GALLONS,
+        device_class=SensorDeviceClass.WATER,
+        suggested_display_precision=1,
+    ),
+    SensorEntityDescription(
+        key="monthly",
+        translation_key="monthly",
+        native_unit_of_measurement=UnitOfVolume.GALLONS,
+        suggested_unit_of_measurement=UnitOfVolume.GALLONS,
+        device_class=SensorDeviceClass.WATER,
+        suggested_display_precision=1,
+    ),
+    SensorEntityDescription(
+        key="yearly",
+        translation_key="yearly",
+        native_unit_of_measurement=UnitOfVolume.GALLONS,
+        suggested_unit_of_measurement=UnitOfVolume.GALLONS,
+        device_class=SensorDeviceClass.WATER,
+        suggested_display_precision=1,
+    ),
+    SensorEntityDescription(
+        key="reading_time",
+        translation_key="reading_time",
+        device_class=SensorDeviceClass.TIMESTAMP,
+    ),
+)
+
+
+async def async_setup_entry(hass, config_entry, async_add_entities):
+    coordinator = hass.data[DOMAIN][config_entry.entry_id]
+    async_add_entities(
+        [
+            AquaHawkSensor(coordinator, period)
+            for period in (Period.PERIOD_TODAY, Period.PERIOD_THIS_YEAR)
+        ]
+    )
+    known = set()
+
+    def discover():
+        counts = Counter(
+            meter.designation for meter in coordinator.data.meters.values()
+        )
+        entities = []
+        for number, meter in coordinator.data.meters.items():
+            if number in known:
+                continue
+            known.add(number)
+            name = meter.designation or "Meter"
+            if counts[meter.designation] > 1:
+                name += f" {number}"
+            entities.extend(
+                AquaHawkMeterSensor(coordinator, meter, name, description)
+                for description in DESCRIPTIONS
+            )
+        async_add_entities(entities)
+
+    discover()
+    config_entry.async_on_unload(coordinator.async_add_listener(discover))
+
+
+class AquaHawkSensor(CoordinatorEntity, SensorEntity):
+    """Preserve legacy account identity, names and latest-bucket semantics."""
+
+    _attr_icon = "mdi:water"
+    _attr_native_unit_of_measurement = UnitOfVolume.GALLONS
+    _attr_suggested_unit_of_measurement = UnitOfVolume.GALLONS
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_device_class = SensorDeviceClass.WATER
+    _attr_suggested_display_precision = 1
+
+    def __init__(self, coordinator, period):
+        super().__init__(coordinator)
+        self.period = period
+        account = coordinator.client.account_number
+        self._attr_unique_id = f"aquahawk-{account}-{period}"
+        label = "Yearly" if period == Period.PERIOD_THIS_YEAR else "Today"
+        self._attr_name = f"AquaHawk {label} (account: {account})"
+
+    @property
+    def native_value(self):
+        return self.coordinator.data.account.get(self.period)
+
+    @property
+    def available(self):
+        return super().available and self.native_value is not None
+
+
+class AquaHawkMeterSensor(CoordinatorEntity, SensorEntity):
+    _attr_has_entity_name = True
+
+    def __init__(self, coordinator, meter, name, description):
+        super().__init__(coordinator)
+        self.entity_description = description
+        self.meter_number = meter.meter_number
+        client = coordinator.client
+        identity = (
+            client.hostname.lower(),
+            str(client.account_number),
+            self.meter_number,
+        )
+        # JSON encoding avoids collisions between identifiers containing separators.
+        stable_id = json.dumps(identity, separators=(",", ":"))
+        self._attr_unique_id = f"aquahawk-{stable_id}-{description.key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, stable_id)}, name=f"AquaHawk {name}"
+        )
+
+    @property
+    def native_value(self):
+        return self.coordinator.data.values.get(self.meter_number, {}).get(
+            self.entity_description.key
+        )
+
+    @property
+    def available(self):
+        return (
+            super().available
+            and self.meter_number in self.coordinator.data.meters
+            and self.native_value is not None
+        )

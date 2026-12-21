@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aquahawk"
+version = "0.0.6"
+description = "AquaHawk Home Assistant integration with a bundled async client"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{name = "Andy Blyler", email = "ablyler@blyler.cc"}]
+dependencies = ["aiohttp>=3.8.0", "dataclasses-json==0.6.7"]
+
+[project.optional-dependencies]
+test = [
+    "pytest",
+    "pytest-asyncio",
+    "pytest-aiohttp",
+    "pytest-cov",
+    "pytest-homeassistant-custom-component==0.13.375",
+    "habluetooth==7.1.2",
+]
+dev = ["ruff"]
+
+[tool.setuptools.packages.find]
+include = ["custom_components", "custom_components.*"]
+
+[tool.setuptools.package-data]
+"custom_components.aquahawk" = ["manifest.json", "translations/*.json"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--import-mode=importlib"
+
+[tool.coverage.run]
+source = ["custom_components.aquahawk"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["custom_components", "tests"]

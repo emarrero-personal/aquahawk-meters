@@ -1,0 +1,149 @@
+# home-assistant-aquahawk
+
+[![GitHub Release][releases-shield]][releases]
+[![hacs][hacsbadge]][hacs]
+
+This custom component for Home Assistant adds support for for reading water usage data from AquaHawk.
+
+## Development and installation
+
+The AquaHawk client is bundled in `custom_components/aquahawk/aquahawk_client`.
+The integration imports that copy directly; Home Assistant no longer downloads
+an AquaHawk client from PyPI or a separate GitHub repository. Its manifest only
+lists the client's additional runtime dependency, `dataclasses-json`.
+
+For a manual installation, copy the whole `custom_components/aquahawk` directory
+into Home Assistant's `config/custom_components/` directory, then restart Home
+Assistant. Home Assistant installs the manifest dependency. When this repository
+is published, its root layout and `hacs.json` support a HACS custom repository.
+
+For development, follow the [root instructions](../README.md). One pytest command
+runs both the client and integration suites. The pinned HA test plugin supplies
+HA 2026.10.4. The original implementation also passed a mocked-runtime smoke
+check on HA 2026.12.3; the older plugin cannot run its full suite on that version
+because HA removed private helpers it imports. Tests bypass HA requirement
+installation and do not change production configuration or utility settings.
+
+## Configuration and discovery
+
+Add AquaHawk through Settings → Devices & services and enter the utility
+hostname, account number, username and password. One entry represents an
+account. Its meters are discovered automatically; no manual meter numbers or
+additional logins are needed. Each account has its own session/cookie jar.
+Authentication failures return the form, and reauthentication updates the
+existing entry. Host/account/meter numbers determine stable meter identity;
+labels and radio identifiers never determine identity.
+
+Metadata refreshes on startup and daily, and new meters are added automatically.
+Reloading also rediscovers meters. Duplicate designations get a meter-number
+suffix. Removed meters become unavailable and retain their history. Accounts
+with no meter details keep the legacy aggregate sensors; a metadata failure
+also preserves aggregate functionality and retries discovery next refresh.
+
+## Sensors and semantics
+
+All water values are gallons with one decimal of suggested display precision;
+underlying values are not rounded. HA display-unit preferences may convert them.
+
+| Sensor | Meaning | State class |
+| --- | --- | --- |
+| Account Today | Existing latest daily bucket from a rolling-day request; unchanged identity and semantics | Legacy total increasing |
+| Account Yearly | Existing latest yearly bucket and request boundaries; unchanged identity and semantics | Legacy total increasing |
+| Meter reading | Newest valid single physical reading from the last 48 hours of hourly data | Total increasing |
+| Daily usage | Provider-reported calendar-day-to-date consumption | None |
+| Last 24 hours | Provider-reported complete 24-hour window ending at the current whole hour | None |
+| Monthly usage | Provider-reported calendar-month-to-date consumption, not billing cycle | None |
+| Yearly usage | Provider-reported calendar-year-to-date consumption | None |
+| Last meter reading | Time of the provider's hourly reading observation bucket | Timestamp |
+
+Calendar boundaries use the provider's time-series timezone, including DST.
+Calendar-to-date metrics include the partial current day up to the provider's
+available data, evaluated at the current whole hour. Usage may be estimated,
+backfilled or revised. Its measured `waterUseActual` field is distinct from
+`waterUse`; physical readings use only `waterUseReading.gallons` with num=1.
+Cumulative readings are never reconstructed by adding consumption.
+
+Missing observations and failed meter queries are unavailable, never zero.
+Window totals also require continuous bucket coverage; extra boundary rows and
+identical duplicates are excluded, and conflicting duplicates are unknown.
+A delayed utility can therefore make the current rolling window unavailable
+while physical readings and calendar estimates remain available. A reading
+older than the 48-hour query window is unavailable. Reading timestamps have
+hourly resolution and describe observations, not HA fetch times.
+
+All entities share one coordinator with a five-minute refresh and at most two
+meter query sequences in flight. Each meter uses two requests, not one request
+per entity; account compatibility uses the original two requests. Expect
+utility ingestion lag of hours or sometimes a day. A successful refresh does
+not make old observations live.
+
+## Water/Energy dashboard
+
+Prefer each meter's **Meter reading** sensor. Select domestic plus irrigation
+physical counters **or** the existing account aggregate, never both for the
+same total. Do not select rolling/calendar usage sensors as cumulative sources.
+Meters without verified physical readings stay unavailable for that metric and
+are not a usable dashboard source. Counter decreases are passed through to HA's
+total-increasing reset handling; values are never clamped upward or converted
+into invented increments. Validate replacements and provider corrections before
+production use. Existing aggregate IDs and classifications are preserved for
+statistics compatibility; existing Today history has not been relabeled.
+
+## Validation and release work
+
+The sanitized API contract and live probe findings are in
+[API_CONTRACT.md](API_CONTRACT.md). Tests cover two devices, six sensors per meter, legacy IDs,
+refresh failures, empty/disappearing data, unload/reload, authentication and
+reauthentication. A fresh portal comparison for both physical readings and a
+Droplet comparison at matched observation times/common baseline remain rollout
+checks. No release or deployment is performed automatically.
+
+## Troubleshooting
+
+If there are problems while using integration setup, an advanced debug logging can be activated via `Advanced settings` page.
+
+Once activated, logs can be see by clicking at:
+
+Select `Load Full Home Assistant Log` to see all debug mode logs. Please include as much logs as possible if you open an [issue](https://github.com/ablyler/home-assistant-aquahawk/issues/new?assignees=&labels=&template=issue.md).
+
+[![Home Assistant Logs][ha-logs-badge]][ha-logs]
+
+Debug logging can be activated without going through setup process:
+
+[![Logging service][ha-service-badge]][ha-service]
+
+On entry page, paste following content:
+
+```yaml
+service: logger.set_level
+data:
+  custom_components.aquahawk: DEBUG
+```
+
+It is possible to activate debug logging on Home Assistent start. To do this, open Home Assistant's `configuration.yaml` file on your machine, and add following to `logger` configuration:
+
+```yaml
+logger:
+  # Begging of lines to add
+  logs:
+    custom_components.aquahawk: debug
+  # End of lines to add
+```
+
+Home Assistant needs to be restarted after this change.
+
+## Notice
+
+AquaHawk and other names are trademarks of their respective owners.
+
+[add-integration]: https://my.home-assistant.io/redirect/config_flow_start?domain=aquahawk
+[add-integration-badge]: https://my.home-assistant.io/badges/config_flow_start.svg
+[hacs]: https://hacs.xyz
+[hacs-download]: https://hacs.xyz/docs/setup/download
+[hacsbadge]: https://img.shields.io/badge/HACS-Default-blue.svg?style=flat
+[ha-logs]: https://my.home-assistant.io/redirect/logs
+[ha-logs-badge]: https://my.home-assistant.io/badges/logs.svg
+[ha-service]: https://my.home-assistant.io/redirect/developer_call_service/?service=logger.set_level
+[ha-service-badge]: https://my.home-assistant.io/badges/developer_call_service.svg
+[releases-shield]: https://img.shields.io/github/release/ablyler/home-assistant-aquahawk.svg?style=flat
+[releases]: https://github.com/ablyler/home-assistant-aquahawk/releases

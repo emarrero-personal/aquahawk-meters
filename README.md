@@ -1,0 +1,123 @@
+# AquaHawk Meters
+
+A[nother] Home Assistant integration for AquaHawk water usage.
+
+<p align="center">
+  <a href="https://github.com/emarrero-personal/aquahawk-meters/stargazers"><img src="https://img.shields.io/github/stars/emarrero-personal/aquahawk-meters?style=for-the-badge&amp;label=Stars&amp;color=d6a102" alt="Stars"></a>
+  <a href="https://github.com/emarrero-personal/aquahawk-meters/releases"><img src="https://img.shields.io/github/downloads/emarrero-personal/aquahawk-meters/total?style=for-the-badge&amp;label=Downloads&amp;color=e8604c" alt="Downloads"></a>
+  <a href="https://github.com/emarrero-personal/aquahawk-meters/releases/latest"><img src="https://img.shields.io/github/v/release/emarrero-personal/aquahawk-meters?style=for-the-badge&amp;label=Version&amp;color=5da3a6" alt="Version"></a>
+  <a href="https://github.com/emarrero-personal/aquahawk-meters/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/emarrero-personal/aquahawk-meters/ci.yml?style=for-the-badge&amp;label=Build&amp;color=3fbf5f&amp;branch=main&amp;event=push" alt="Build"></a>
+</p>
+
+### First, a shout out
+This project is firmly based on the great work done by @ablyler over at
+* [home-assistant-aquahawk](https://github.com/ablyler/home-assistant-aquahawk) 
+* [aquahawk_client](https://github.com/ablyler/aquahawk_client)
+
+All this does here is expose usage for each meter under the account instead of the combined total.
+
+## Install
+
+You need an AquaHawk account with your water utility and its portal hostname.
+The integration appears as **AquaHawk** in Home Assistant.
+
+### Manual installation
+
+1. Copy the entire `custom_components/aquahawk` folder from this repository into
+   your Home Assistant `config/custom_components/` directory.
+2. Restart Home Assistant.
+3. Go to **Settings → Devices & services → Add integration** and select
+   **AquaHawk**.
+4. Enter your utility hostname, account number, username, and password.
+
+Use only the hostname, such as `city.aquahawk.us`, without `https://` or a path.
+The client is included with the integration; no separate client installation
+is needed.
+
+### With Marketplace
+
+Once this repository is published:
+
+1. In Home Assistant, open **Settings → Marketplace**.
+2. Add `https://github.com/emarrero-personal/aquahawk-meters` as a custom
+   repository with the **Integration** category.
+3. Install **AquaHawk** and restart Home Assistant.
+4. Add **AquaHawk** from **Settings → Devices & services → Add integration**
+   and enter your utility credentials.
+
+## What you can do with it
+
+| Use case | What Home Assistant shows |
+| --- | --- |
+| **View separate household and irrigation usage if they are on their own meters** | A device for each meter discovered under your account, using the utility's meter labels when available. |
+| **See the physical meter reading** | The newest valid cumulative reading and a **Last meter reading** timestamp for each meter. |
+| **Track recent consumption** | **Daily usage** and **Last 24 hours** sensors for each meter. |
+| **Compare longer periods** | **Monthly usage** and **Yearly usage** sensors for each meter. Monthly usage follows the calendar month, rather than your billing cycle. |
+| **Keep existing account history** | The original account **Today** and **Yearly** sensors retain their identities and behavior. |
+
+## Configure
+
+- **Account and meters.** Add one integration entry per utility account. Meters
+  are discovered automatically, with no manual meter numbers or extra logins.
+  Discovery runs at startup and daily; reloading the integration also checks
+  for new meters.
+- **Units and periods.** Water values are reported in gallons. Calendar usage
+  follows the provider's time-series timezone, including daylight saving time.
+  The rolling 24-hour window ends at the current whole hour.
+- **Water dashboard.** Use each meter's **Meter reading** sensor as a cumulative
+  water source. If you select domestic and irrigation meters, avoid also adding
+  the account aggregate for the same water. Daily, rolling, monthly, and yearly
+  usage sensors are period totals and should not be selected as cumulative
+  sources.
+
+## Reading the data
+
+The integration checks for updates every five minutes, but your utility may
+publish observations hours or even a day later. Check **Last meter reading**
+to see when the latest physical reading was observed. That timestamp comes
+from the provider's hourly data, rather than the time Home Assistant fetched it.
+
+Usage totals can include utility estimates and later corrections. Missing
+readings, failed queries, and incomplete rolling windows show as unavailable
+instead of zero. A meter reading outside the 48-hour query window is also
+unavailable. Removed meters retain their history and become unavailable.
+
+The existing account **Today** sensor keeps its original latest-daily-bucket
+behavior; use a meter's **Daily usage** sensor for calendar-day-to-date usage.
+
+## Documentation
+
+- [Installation, sensor details, dashboard use, and troubleshooting](docs/integration.md)
+- [Client API and data handling](docs/client.md)
+- [Verified API behavior and fixture provenance](docs/API_CONTRACT.md)
+
+## Development
+
+Use Python 3.14 for the pinned Home Assistant test environment. From the
+repository root:
+
+```sh
+python3.14 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e '.[test,dev]'
+python -m pytest -q
+ruff check custom_components tests
+ruff format --check custom_components tests
+```
+
+One test run covers the client and integration using local HTTP mocks and
+sanitized fixtures. Utility credentials are not required. GitHub CI runs the
+same tests and lint checks. The client lives inside
+`custom_components/aquahawk/aquahawk_client`, so changes to both parts are tested
+together.
+
+## Sources and credits
+
+- **Water data.** Your utility supplies meter readings and usage through its
+  AquaHawk portal. Observation times and availability depend on the utility.
+- **Original integration and client.** Andy Blyler's projects linked above
+  provide the foundation for this codebase. Their MIT attribution is retained.
+
+This is a community project and is not affiliated with AquaHawk or your water
+utility. AquaHawk and other names are trademarks of their respective owners.
+The project uses the [MIT license](LICENSE).
