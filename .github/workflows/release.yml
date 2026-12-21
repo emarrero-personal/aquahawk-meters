@@ -1,6 +1,12 @@
 name: Release
 
 on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag matching manifest.json and pyproject.toml (for example v0.0.6)'
+        required: true
+        type: string
   push:
     tags:
       - 'v*'
@@ -8,24 +14,61 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
+  version:
+    name: Validate release version and target
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - name: Verify versions and existing tag target
+        id: check
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          python scripts/build_release.py --tag "$RELEASE_TAG"
+          if git rev-parse --verify "refs/tags/$RELEASE_TAG" >/dev/null 2>&1; then
+            tag_commit=$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")
+            if [ "$tag_commit" != "$GITHUB_SHA" ]; then
+              echo "::error::The existing release tag points to a different commit."
+              exit 1
+            fi
+          fi
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
   validate:
+    needs: version
     uses: ./.github/workflows/ci.yml
 
   release:
-    needs: validate
+    needs: [version, validate]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      RELEASE_TAG: ${{ needs.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
       - name: Check tag and build integration archive
-        run: python scripts/build_release.py --tag "$GITHUB_REF_NAME"
+        run: python scripts/build_release.py --tag "$RELEASE_TAG"
       - uses: softprops/action-gh-release@v3
         with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
+          name: AquaHawk Meters ${{ env.RELEASE_TAG }}
           files: dist/aquahawk-meters.zip
           generate_release_notes: true
           fail_on_unmatched_files: true

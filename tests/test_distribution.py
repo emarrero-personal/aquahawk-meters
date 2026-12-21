@@ -14,7 +14,7 @@ def release_tree(tmp_path, monkeypatch):
     original = build_release.ROOT
     integration = tmp_path / "custom_components/aquahawk"
     shutil.copytree(original / "custom_components/aquahawk", integration)
-    for name in ("LICENSE", "pyproject.toml"):
+    for name in ("LICENSE", "NOTICE.md", "pyproject.toml"):
         shutil.copyfile(original / name, tmp_path / name)
     monkeypatch.setattr(build_release, "ROOT", tmp_path)
     monkeypatch.setattr(build_release, "INTEGRATION", integration)
@@ -38,16 +38,21 @@ def test_install_archive_contains_bundled_runtime_and_licenses(release_tree):
             "brand/icon.png",
             "brand/icon@2x.png",
             "LICENSE",
+            "NOTICE.md",
         }
         assert {f"custom_components/aquahawk/{name}" for name in required} <= files
-        assert "LICENSE" in files
+        assert {"LICENSE", "NOTICE.md"} <= files
         assert all(
-            name == "LICENSE" or name.startswith("custom_components/aquahawk/")
+            name in {"LICENSE", "NOTICE.md"}
+            or name.startswith("custom_components/aquahawk/")
             for name in files
         )
         assert not any(name.endswith(".pyc") for name in files)
         assert archive.read("LICENSE") == archive.read(
             "custom_components/aquahawk/LICENSE"
+        )
+        assert archive.read("NOTICE.md") == archive.read(
+            "custom_components/aquahawk/NOTICE.md"
         )
 
 

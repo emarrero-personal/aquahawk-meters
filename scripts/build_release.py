@@ -25,10 +25,12 @@ def build(tag=None):
     with ZipFile(output, "w", ZIP_DEFLATED) as archive:
         for path in sorted(INTEGRATION.rglob("*")):
             if path.is_file() and (
-                path.suffix in {".py", ".json", ".png"} or path.name == "LICENSE"
+                path.suffix in {".py", ".json", ".png"}
+                or path.name in {"LICENSE", "NOTICE.md"}
             ):
                 archive.write(path, path.relative_to(ROOT))
         archive.write(ROOT / "LICENSE", "LICENSE")
+        archive.write(ROOT / "NOTICE.md", "NOTICE.md")
     return output
 
 

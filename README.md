@@ -9,6 +9,10 @@ A[nother] Home Assistant integration for AquaHawk water usage.
   <a href="https://github.com/emarrero-personal/aquahawk-meters/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/emarrero-personal/aquahawk-meters/ci.yml?style=for-the-badge&amp;label=Build&amp;color=3fbf5f&amp;branch=main&amp;event=push" alt="Build"></a>
 </p>
 
+<p align="center">
+  <img src="branding/aquahawk-meters.png" alt="AquaHawk Meters hawk and water-drop icon" width="160">
+</p>
+
 ### First, a shout out
 This project is firmly based on the great work done by @ablyler over at
 * [home-assistant-aquahawk](https://github.com/ablyler/home-assistant-aquahawk) 
@@ -127,3 +131,4 @@ together.
 This is a community project and is not affiliated with AquaHawk or your water
 utility. AquaHawk and other names are trademarks of their respective owners.
 The project uses the [MIT license](LICENSE).
+Upstream project credits are retained in [NOTICE.md](NOTICE.md).
