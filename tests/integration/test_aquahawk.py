@@ -181,7 +181,7 @@ async def test_setup_discovery_refresh_unload(hass, client, values):
         await hass.async_block_till_done()
         registry = er.async_get(hass)
         entities = er.async_entries_for_config_entry(registry, entry.entry_id)
-        assert len(entities) == 14
+        assert len(entities) == 15
         ids = {entity.unique_id for entity in entities}
         assert all(unique_id.startswith("aquahawk_meters-") for unique_id in ids)
         assert f"{DOMAIN}-ACCOUNT-01-{Period.PERIOD_TODAY}" in ids
@@ -221,7 +221,7 @@ async def test_setup_discovery_refresh_unload(hass, client, values):
         )
         await hass.async_block_till_done()
         entities = er.async_entries_for_config_entry(registry, entry.entry_id)
-        assert len(entities) == 20
+        assert len(entities) == 21
         assert ids <= {entity.unique_id for entity in entities}
         ids = {entity.unique_id for entity in entities}
         # Removing a meter makes it unavailable while registry identity survives.
@@ -393,3 +393,56 @@ async def test_midnight_does_not_discard_physical_reading(hass, client):
     assert values["yearly"] is None
     client.get_usage_window.assert_awaited_once()
     await coordinator.async_shutdown()
+
+
+async def test_query_diagnostics_overwrite_and_survive_failures(hass, client, tmp_path):
+    import json
+
+    from custom_components.aquahawk_meters.sensor import AquaHawkQuerySensor
+
+    entry = MockConfigEntry(domain=DOMAIN, data=CONFIG)
+    entry.add_to_hass(hass)
+    coordinator = AquaHawkCoordinator(hass, entry, client, Mock())
+    coordinator.response_path = tmp_path / entry.entry_id / "response.json"
+    sensor = AquaHawkQuerySensor(coordinator, entry)
+    assert not sensor.available
+    assert sensor.native_value is None
+    payload = {"success": True, "timeseries": [{"waterUse": {"gallons": 40}}]}
+    before = datetime.now(timezone.utc)
+    await client.on_response(payload)
+    timestamp = sensor.native_value
+    assert before <= timestamp <= datetime.now(timezone.utc)
+    assert sensor.available
+    assert json.loads(coordinator.response_path.read_text()) == payload
+    assert sensor.extra_state_attributes["response_file"] == str(
+        coordinator.response_path
+    )
+    error_payload = {"success": False, "message": "query failed"}
+    await client.on_response(error_payload)
+    assert json.loads(coordinator.response_path.read_text()) == error_payload
+    assert sensor.native_value == timestamp
+    coordinator.last_update_success = False
+    assert sensor.available
+    with patch(
+        "custom_components.aquahawk_meters.coordinator.json.dump", side_effect=OSError
+    ):
+        await client.on_response(payload)
+    assert sensor.native_value >= timestamp
+    assert json.loads(coordinator.response_path.read_text()) == error_payload
+    assert list(coordinator.response_path.parent.iterdir()) == [
+        coordinator.response_path
+    ]
+    await coordinator.async_shutdown()
+
+
+async def test_query_response_file_isolated_per_account(hass, client):
+    first = MockConfigEntry(domain=DOMAIN, data=CONFIG)
+    second = MockConfigEntry(domain=DOMAIN, data={**CONFIG, "account_number": "OTHER"})
+    first.add_to_hass(hass)
+    second.add_to_hass(hass)
+    coordinators = [
+        AquaHawkCoordinator(hass, entry, client, Mock()) for entry in (first, second)
+    ]
+    assert coordinators[0].response_path != coordinators[1].response_path
+    for coordinator in coordinators:
+        await coordinator.async_shutdown()
