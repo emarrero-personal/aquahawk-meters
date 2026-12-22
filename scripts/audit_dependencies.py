@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,13 +31,25 @@ def requirements(scope):
     return sorted(dependencies)
 
 
+def exception_is_current(exception):
+    """Expire dated reviews; runtime/development reviews must have an expiry."""
+    expires = exception.get("expires")
+    if expires is None:
+        return exception.get("scope") == "test"
+    try:
+        return date.today() < date.fromisoformat(expires)
+    except (TypeError, ValueError):
+        return False
+
+
 def is_excepted(scope, dependency, vulnerability, exceptions):
     """Match only reviewed advisory IDs for an exact package, version, and scope."""
-    if scope != "test":
+    if scope not in {"runtime", "test"}:
         return False
     identifiers = {vulnerability["id"], *vulnerability.get("aliases", [])}
     return any(
         exception["scope"] == scope
+        and exception_is_current(exception)
         and exception["package"] == dependency["name"].lower().replace("_", "-")
         and exception["version"] == dependency["version"]
         and identifiers.intersection(exception["advisories"])
@@ -57,7 +70,7 @@ def check_report(scope, report, exceptions):
         for vulnerability in dependency["vulns"]:
             if is_excepted(scope, dependency, vulnerability, exceptions):
                 print(
-                    f"Temporary test exception: {dependency['name']} "
+                    f"Temporary {scope} exception: {dependency['name']} "
                     f"{dependency['version']} {vulnerability['id']}",
                     flush=True,
                 )
@@ -72,7 +85,7 @@ def check_report(scope, report, exceptions):
 
 
 def main():
-    """Audit current dependencies with a separate, narrowly excepted test graph."""
+    """Audit both dependency graphs with narrowly scoped reviewed exceptions."""
     exceptions = json.loads((ROOT / ".github/audit-exceptions.json").read_text())[
         "exceptions"
     ]

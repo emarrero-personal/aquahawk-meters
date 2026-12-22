@@ -19,7 +19,6 @@ from .aquahawk_client.client import ResponseError
 from .aquahawk_client.types import (
     Interval,
     Meter,
-    Usage,
     calendar_start,
     latest_reading,
     usage_total,
@@ -109,9 +108,9 @@ class AquaHawkCoordinator(DataUpdateCoordinator[AccountData]):
 
     async def _meter_data(self, meter, now):
         async with self._requests:
-            # Hourly observations supply physical readings and a complete 24h window.
+            # Include history before delayed observations, not just before query time.
             hourly = await self.client.get_usage_window(
-                now - timedelta(hours=48),
+                now - timedelta(days=7),
                 now,
                 Interval.ONE_HOUR,
                 meter_number=meter.meter_number,
@@ -119,35 +118,52 @@ class AquaHawkCoordinator(DataUpdateCoordinator[AccountData]):
             zones = {row.timezone for row in hourly.timeseries}
             if len(zones) != 1:
                 raise ValueError("Missing or inconsistent provider timezone")
-            local_now = now.astimezone(ZoneInfo(zones.pop()))
-            year_start = calendar_start(local_now, "year")
-            daily = (
-                await self.client.get_usage_window(
-                    year_start,
-                    local_now,
-                    Interval.ONE_DAY,
-                    meter_number=meter.meter_number,
-                )
-                if year_start < local_now
-                else Usage(True, "success", 0, [])
-            )
+            zone = ZoneInfo(zones.pop())
             reading = latest_reading(hourly)
             if reading and not now - timedelta(hours=48) <= reading.timestamp <= now:
                 reading = None
             values = {
                 "reading": reading.gallons if reading else None,
                 "reading_time": reading.timestamp if reading else None,
-                "last_24_hours": usage_total(hourly, now - timedelta(hours=24), now),
             }
+            reported = [
+                row
+                for row in hourly.timeseries
+                if row.interval == Interval.ONE_HOUR
+                and row.start_time.tzinfo is not None
+                and row.end_time.tzinfo is not None
+                and now - timedelta(days=7) <= row.start_time < row.end_time <= now
+                and row.water_use is not None
+                and valid_number(row.water_use.gallons)
+            ]
+            if not reported:
+                return values
+            latest = max(reported, key=lambda row: row.start_time)
+            # AquaHawk labels hourly buckets by their start (e.g. "7 AM").
+            # Include that bucket in totals while exposing its observation label.
+            as_of = latest.start_time.astimezone(zone)
+            end = latest.end_time.astimezone(timezone.utc)
+            values["usage_as_of"] = as_of
+            values["usage_end"] = end
+            values["last_24_hours"] = usage_total(
+                hourly, end - timedelta(hours=24), end
+            )
+            year_start = calendar_start(as_of, "year")
+            daily = await self.client.get_usage_window(
+                year_start,
+                end,
+                Interval.ONE_DAY,
+                meter_number=meter.meter_number,
+            )
             for key, period in [
                 ("daily", "day"),
                 ("monthly", "month"),
                 ("yearly", "year"),
             ]:
-                start = calendar_start(local_now, period)
+                start = calendar_start(as_of, period)
                 values[key] = (
-                    usage_total(daily, start, local_now, partial_end=True)
-                    if start < local_now
+                    usage_total(daily, start, end, partial_end=True)
+                    if start < end
                     else None
                 )
             return values

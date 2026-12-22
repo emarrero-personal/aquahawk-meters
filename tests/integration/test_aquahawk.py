@@ -1,5 +1,6 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, Mock, patch
+from zoneinfo import ZoneInfo
 
 import aiohttp
 import pytest
@@ -13,7 +14,14 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.aquahawk_meters import async_setup_entry
 from custom_components.aquahawk_meters.aquahawk_client import AuthenticationError
-from custom_components.aquahawk_meters.aquahawk_client.types import Meter, Usage
+from custom_components.aquahawk_meters.aquahawk_client.types import (
+    Interval,
+    Meter,
+    Timesery,
+    Usage,
+    WaterUsage,
+    calendar_start,
+)
 from custom_components.aquahawk_meters.config_flow import validate_auth
 from custom_components.aquahawk_meters.const import DOMAIN, Period
 from custom_components.aquahawk_meters.coordinator import (
@@ -292,7 +300,14 @@ async def test_identity_isolation_and_no_readings(hass, client):
     await coordinator.async_shutdown()
 
 
-async def test_real_meter_windows_and_reading(hass, client):
+@pytest.mark.parametrize(
+    "meter_name,reading,daily,rolling",
+    [("water", 2345, 24, 72), ("irrigation", 12345.5, 40, 120)],
+)
+@pytest.mark.parametrize("query_day", [21, 22])
+async def test_real_meter_windows_and_reading(
+    hass, client, meter_name, reading, daily, rolling, query_day
+):
     import json
     from pathlib import Path
 
@@ -303,7 +318,10 @@ async def test_real_meter_windows_and_reading(hass, client):
         Usage.from_dict(
             json.loads(
                 (
-                    Path(__file__).parent / "fixtures" / f"water-{interval}.json"
+                    Path(__file__).parents[1]
+                    / "client"
+                    / "fixtures"
+                    / f"{meter_name}-{interval}.json"
                 ).read_text()
             )
         )
@@ -311,12 +329,15 @@ async def test_real_meter_windows_and_reading(hass, client):
     ]
     client.get_usage_window = AsyncMock(side_effect=usage)
     values = await coordinator._meter_data(
-        Meter("METER-01", "Water"), datetime(2026, 12, 21, 18, tzinfo=timezone.utc)
+        Meter("METER-01", meter_name),
+        datetime(2026, 12, query_day, 18, tzinfo=timezone.utc),
     )
-    assert values["reading"] == 2345
+    assert values["reading"] == reading
     assert values["reading_time"] == datetime(2026, 12, 21, 12, tzinfo=timezone.utc)
-    assert values["daily"] == 24
-    assert values["last_24_hours"] is None  # six hours of utility ingestion lag
+    assert values["daily"] == daily
+    assert values["last_24_hours"] == rolling  # latest reported window, despite lag
+    assert values["usage_as_of"] == datetime(2026, 12, 21, 12, tzinfo=timezone.utc)
+    assert values["usage_end"] == datetime(2026, 12, 21, 13, tzinfo=timezone.utc)
     assert values["monthly"] is None  # fixture does not cover a full month
     assert values["yearly"] is None
     assert client.get_usage_window.call_count == 2
@@ -389,8 +410,8 @@ async def test_midnight_does_not_discard_physical_reading(hass, client):
         Meter("METER-01", "Water"), datetime(2027, 1, 1, 5, tzinfo=timezone.utc)
     )
     assert values["reading"] == 2345
-    assert values["daily"] is None
-    assert values["yearly"] is None
+    assert values.get("daily") is None
+    assert values.get("yearly") is None
     client.get_usage_window.assert_awaited_once()
     await coordinator.async_shutdown()
 
@@ -446,3 +467,103 @@ async def test_query_response_file_isolated_per_account(hass, client):
     assert coordinators[0].response_path != coordinators[1].response_path
     for coordinator in coordinators:
         await coordinator.async_shutdown()
+
+
+@pytest.mark.parametrize(
+    "observation",
+    [
+        datetime(2026, 12, 21, 7),
+        datetime(2026, 12, 31, 23),  # fetch in a new year, retain reported year
+        datetime(2026, 11, 1, 7),  # rolling window spans the DST change
+        datetime(2027, 1, 1, 0),  # first reported bucket of a new year
+    ],
+)
+async def test_delayed_portal_windows(hass, client, observation):
+    zone = ZoneInfo("America/New_York")
+    as_of = observation.replace(tzinfo=zone)
+    end = as_of.astimezone(timezone.utc) + timedelta(hours=1)
+    now = end + timedelta(hours=30)
+
+    def row(start, finish, interval, gallons):
+        return Timesery(
+            interval=interval,
+            timezone=zone.key,
+            timestamp=start.isoformat(),
+            start_time=start,
+            end_time=finish,
+            msec=int((finish - start).total_seconds() * 1000),
+            water_use=WaterUsage(gallons=gallons) if gallons is not None else None,
+        )
+
+    hourly_rows = [
+        row(
+            end - timedelta(hours=i + 1), end - timedelta(hours=i), Interval.ONE_HOUR, 5
+        )
+        for i in range(48)
+    ]
+    # The API returns empty trailing buckets and extra boundary rows.
+    hourly_rows.append(row(end, now, Interval.ONE_HOUR, None))
+    hourly_rows.append(row(now, now + timedelta(hours=1), Interval.ONE_HOUR, 999))
+    hourly = Usage(True, "success", len(hourly_rows), hourly_rows)
+    daily_rows = []
+    start = calendar_start(as_of, "year")
+    while start <= as_of:
+        finish = start + timedelta(days=1)
+        daily_rows.append(row(start, finish, Interval.ONE_DAY, 120))
+        start = finish
+    daily_rows.append(row(start, start + timedelta(days=1), Interval.ONE_DAY, None))
+    daily = Usage(True, "success", len(daily_rows), daily_rows)
+    client.get_usage_window = AsyncMock(side_effect=[hourly, daily])
+    entry = MockConfigEntry(domain=DOMAIN, data=CONFIG)
+    entry.add_to_hass(hass)
+    coordinator = AquaHawkCoordinator(hass, entry, client, Mock())
+    meter = Meter("METER-02", "Irrigation")
+    values = await coordinator._meter_data(meter, now)
+    assert values["last_24_hours"] == 120
+    assert values["daily"] == 120
+    assert values["monthly"] == as_of.day * 120
+    assert values["yearly"] == len(daily_rows[:-1]) * 120
+    assert values["usage_as_of"] == as_of
+    assert values["usage_end"] == end
+    assert client.get_usage_window.call_args_list[0].args[0] == now - timedelta(days=7)
+    assert client.get_usage_window.call_args_list[1].args[0] == calendar_start(
+        as_of, "year"
+    )
+    coordinator.async_set_updated_data(
+        AccountData(
+            meters={meter.meter_number: meter}, values={meter.meter_number: values}
+        )
+    )
+    for description in DESCRIPTIONS:
+        sensor = AquaHawkMeterSensor(coordinator, meter, "Irrigation", description)
+        if description.key in {"daily", "last_24_hours", "monthly", "yearly"}:
+            assert sensor.available
+            assert sensor.extra_state_attributes == {
+                "as_of": as_of.isoformat(),
+                "data_through": end.isoformat(),
+            }
+        else:
+            assert sensor.extra_state_attributes is None
+
+    # A gap within the reported rolling window must still be unavailable.
+    hourly.timeseries[5].water_use = None
+    # A missing calendar bucket invalidates longer totals, not the latest day.
+    if len(daily_rows) > 3:
+        daily.timeseries.pop(1)
+    client.get_usage_window.side_effect = [hourly, daily]
+    values = await coordinator._meter_data(meter, now)
+    assert values["last_24_hours"] is None
+    assert values["daily"] == 120
+    if len(daily_rows) > 3:
+        assert values["yearly"] is None
+
+    # A genuine zero remains available, with the same observation timestamp.
+    for bucket in hourly.timeseries:
+        if bucket.water_use is not None:
+            bucket.water_use.gallons = 0
+    hourly.timeseries[5].water_use = WaterUsage(gallons=0)
+    client.get_usage_window.side_effect = [hourly, daily]
+    values = await coordinator._meter_data(meter, now)
+    assert values["last_24_hours"] == 0
+    assert values["usage_as_of"] == as_of
+    await coordinator.async_shutdown()

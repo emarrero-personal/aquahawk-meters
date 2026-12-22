@@ -64,6 +64,34 @@
       "reviewed": "2026-12-21",
       "reason": "pytest-homeassistant-custom-component==0.13.375 requires homeassistant==2026.10.4, which pins this version. Limited to the test fixture dependency graph.",
       "remove_when": "A compatible Home Assistant test fixture permits upgrading this dependency to a version addressing these advisories."
+    },
+    {
+      "scope": "runtime",
+      "package": "pillow",
+      "version": "13.0.0",
+      "advisories": [
+        "CVE-2026-137940",
+        "GHSA-rr9w-vmjp-9cg9"
+      ],
+      "reviewed": "2026-12-22",
+      "expires": "2027-01-05",
+      "reason": "Pillow is included in the combined runtime/development audit solely through the dev extra for scripts/generate_brand.py. The integration does not import Pillow. The branding script resizes checked-in PNG artwork using Image/ImageOps and does not call ImageMath or process untrusted images. The advisory describes an ImageMath integer divide/modulo crash; no patched release is listed at review time.",
+      "source": "https://github.com/advisories/GHSA-rr9w-vmjp-9cg9",
+      "remove_when": "Remove when a patched Pillow release is available and compatible with this dependency graph, or remove/replace the dependency. Re-review before 2027-01-05; reconsider immediately if ImageMath or untrusted-image processing is introduced."
+    },
+    {
+      "scope": "test",
+      "package": "pillow",
+      "version": "12.3.0",
+      "advisories": [
+        "CVE-2026-137940",
+        "GHSA-rr9w-vmjp-9cg9"
+      ],
+      "reviewed": "2026-12-22",
+      "expires": "2027-01-05",
+      "reason": "pytest-homeassistant-custom-component==0.13.375 requires homeassistant==2026.10.4, which pins Pillow==12.3.0. Integration tests do not invoke ImageMath or process untrusted images through it. This exception applies only to the test dependency graph. The advisory describes an ImageMath integer divide/modulo crash; no patched release is listed at review time.",
+      "source": "https://github.com/advisories/GHSA-rr9w-vmjp-9cg9",
+      "remove_when": "Remove when a patched Pillow release is available and compatible with this dependency graph, or remove/replace the dependency. Re-review before 2027-01-05; reconsider immediately if ImageMath or untrusted-image processing is introduced."
     }
   ]
 }

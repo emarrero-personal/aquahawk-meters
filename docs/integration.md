@@ -50,15 +50,22 @@ underlying values are not rounded. HA display-unit preferences may convert them.
 | Account Today | Existing latest daily bucket from a rolling-day request; same calculation semantics | Legacy total increasing |
 | Account Yearly | Existing latest yearly bucket and request boundaries; same calculation semantics | Legacy total increasing |
 | Meter reading | Newest valid single physical reading from the last 48 hours of hourly data | Total increasing |
-| Daily usage | Provider-reported calendar-day-to-date consumption | None |
-| Last 24 hours | Provider-reported complete 24-hour window ending at the current whole hour | None |
-| Monthly usage | Provider-reported calendar-month-to-date consumption, not billing cycle | None |
-| Yearly usage | Provider-reported calendar-year-to-date consumption | None |
+| Daily usage | Provider-reported consumption for the latest observation's calendar day | None |
+| Last 24 hours | Provider-reported complete 24-hour window ending with the latest reported hourly bucket | None |
+| Monthly usage | Provider-reported calendar-month-to-date consumption as of the latest observation, not billing cycle | None |
+| Yearly usage | Provider-reported calendar-year-to-date consumption as of the latest observation | None |
 | Last meter reading | Time of the provider's hourly reading observation bucket | Timestamp |
 
 Calendar boundaries use the provider's time-series timezone, including DST.
-Calendar-to-date metrics include the partial current day up to the provider's
-available data, evaluated at the current whole hour. Usage may be estimated,
+Calendar-to-date metrics include the provider's partial final day. All usage
+periods follow the latest nonempty hourly observation, matching the portal's
+delayed reporting rather than requiring data through the time of the query.
+The `as_of` attribute is the latest hourly bucket's start label (for example,
+7 AM); `data_through` is its exclusive end (8 AM in that example). The rolling
+window includes that bucket and the preceding 23 hours. Its duration is always
+24 hours in UTC, including across DST changes. Calendar boundaries follow the
+observation's day, month and year, including when a fetch crosses midnight or
+New Year. Usage may be estimated,
 backfilled or revised. Its measured `waterUseActual` field is distinct from
 `waterUse`; physical readings use only `waterUseReading.gallons` with num=1.
 Cumulative readings are never reconstructed by adding consumption.
@@ -66,9 +73,11 @@ Cumulative readings are never reconstructed by adding consumption.
 Missing observations and failed meter queries are unavailable, never zero.
 Window totals also require continuous bucket coverage; extra boundary rows and
 identical duplicates are excluded, and conflicting duplicates are unknown.
-A delayed utility can therefore make the current rolling window unavailable
-while physical readings and calendar estimates remain available. A reading
-older than the 48-hour query window is unavailable. Reading timestamps have
+A seven-day hourly query provides history before delayed observations. Empty
+trailing buckets do not invalidate the latest reported totals, but gaps inside
+the selected period still do. With no reported usage in that history, usage
+sensors are unavailable. A physical reading older than 48 hours is unavailable
+even though the usage history query is longer. Reading timestamps have
 hourly resolution and describe observations, not HA fetch times.
 
 All entities share one coordinator with a five-minute refresh and at most two

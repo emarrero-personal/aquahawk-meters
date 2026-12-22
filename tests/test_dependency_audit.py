@@ -1,6 +1,7 @@
-"""Ensure test-fixture exceptions never turn into blanket vulnerability ignores."""
+"""Ensure scoped exceptions never turn into blanket vulnerability ignores."""
 
 import json
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -52,6 +53,72 @@ def test_matching_alias_is_accepted():
     finding = report(advisory="CVE-ALIAS")
     finding["dependencies"][0]["vulns"][0]["aliases"] = ["PYSEC-2026-4403"]
     assert audit.check_report("test", finding, EXCEPTIONS)
+
+
+@pytest.fixture
+def reviewed_pillow_policy(monkeypatch):
+    class ReviewDate(date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 22)
+
+    monkeypatch.setattr(audit, "date", ReviewDate)
+    return json.loads((audit.ROOT / ".github/audit-exceptions.json").read_text())[
+        "exceptions"
+    ]
+
+
+@pytest.mark.parametrize("scope,version", [("runtime", "13.0.0"), ("test", "12.3.0")])
+@pytest.mark.parametrize("advisory", ["CVE-2026-137940", "GHSA-rr9w-vmjp-9cg9"])
+def test_reviewed_pillow_advisory_and_alias(
+    scope, version, advisory, reviewed_pillow_policy
+):
+    assert audit.check_report(
+        scope, report("pillow", version, advisory), reviewed_pillow_policy
+    )
+
+
+@pytest.mark.parametrize(
+    "scope,name,version,advisory",
+    [
+        ("runtime", "pillow", "12.3.0", "CVE-2026-137940"),
+        ("test", "pillow", "13.0.0", "CVE-2026-137940"),
+        ("runtime", "pillow", "13.0.1", "CVE-2026-137940"),
+        ("test", "pillow", "12.3.1", "CVE-2026-137940"),
+        ("runtime", "another-package", "13.0.0", "CVE-2026-137940"),
+        ("runtime", "pillow", "13.0.0", "NEW-ADVISORY"),
+        ("test", "pillow", "12.3.0", "NEW-ADVISORY"),
+        ("other-scope", "pillow", "13.0.0", "CVE-2026-137940"),
+    ],
+)
+def test_pillow_exception_does_not_expand_scope(
+    scope, name, version, advisory, reviewed_pillow_policy
+):
+    assert not audit.check_report(
+        scope, report(name, version, advisory), reviewed_pillow_policy
+    )
+
+
+@pytest.mark.parametrize("scope,version", [("runtime", "13.0.0"), ("test", "12.3.0")])
+@pytest.mark.parametrize("expires", ["2026-12-22", "2026-12-21", "invalid", 123])
+def test_dated_pillow_exceptions_fail_closed(
+    scope, version, expires, reviewed_pillow_policy
+):
+    for exception in reviewed_pillow_policy:
+        if "CVE-2026-137940" in exception["advisories"]:
+            exception["expires"] = expires
+    assert not audit.check_report(
+        scope, report("pillow", version, "CVE-2026-137940"), reviewed_pillow_policy
+    )
+
+
+def test_runtime_pillow_exception_requires_expiry(reviewed_pillow_policy):
+    for exception in reviewed_pillow_policy:
+        if exception["scope"] == "runtime":
+            del exception["expires"]
+    assert not audit.check_report(
+        "runtime", report("pillow", "13.0.0", "CVE-2026-137940"), reviewed_pillow_policy
+    )
 
 
 def test_new_finding_alongside_accepted_finding_fails():
