@@ -12,7 +12,8 @@ manual runs, and release validation. It resolves two dependency graphs directly
 from `pyproject.toml`, the integration manifest, and `requirements-security.txt`:
 
 - **Runtime and development:** integration dependencies, build requirements,
-  development tools, and the scanner itself. No vulnerability exceptions apply.
+  development tools, and the scanner itself. Only the exact, dated exception
+  below applies; runtime/development exceptions require an enforced expiry.
 - **Test fixture:** integration dependencies, the Home Assistant test plugin,
   build requirements, and the scanner. Only the exact exceptions below apply.
 
@@ -41,7 +42,7 @@ Reviewed December 21, 2026. The latest available
 Upgrading those pins violates the fixture's dependency requirements. The fixture
 also imports private HA helpers removed in newer Home Assistant versions.
 
-We temporarily accept the 45 currently reported findings for those two exact
+The December 21 review temporarily accepted 45 reported findings for those two exact
 versions **only in the test dependency graph**. The complete advisory list,
 reason, review date, and removal condition are recorded in
 [audit-exceptions.json](.github/audit-exceptions.json):
@@ -59,9 +60,36 @@ release with its supported dependency updates in production.
 
 Review these exceptions on every test-fixture upgrade. Remove each exception
 when a compatible fixture permits a dependency version addressing its findings.
-New advisories, different package versions, and runtime/development findings
-still fail, even if other findings are excepted. Matching advisory aliases are
+New advisories, different package versions, and findings outside an exception's
+scope still fail, even if other findings are excepted. Matching advisory aliases are
 supported, as advisory services can use different identifiers for the same issue.
+
+## Temporary Pillow ImageMath exception
+
+Reviewed December 22, 2026; **expires January 5, 2027** (the audit fails on or
+after that date). The exception covers only `CVE-2026-137940`, also identified
+as `GHSA-rr9w-vmjp-9cg9`, for these exact combinations:
+
+- Runtime/development graph: `pillow==13.0.0`, included through the `dev` extra
+  for `scripts/generate_brand.py`. The integration does not import Pillow. The
+  script resizes checked-in PNG artwork with `Image` and `ImageOps`; it does not
+  use `ImageMath` or process untrusted images.
+- Test graph: `pillow==12.3.0`, pinned by the existing Home Assistant fixture.
+  Integration tests do not invoke `ImageMath` or process untrusted images
+  through it.
+
+The [upstream advisory](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9)
+describes a crash in ImageMath integer division/modulo and lists no patched
+release at review time. This accepts the dependency finding temporarily based
+on the reviewed usage; it does not fix Pillow or assess deployed Home Assistant.
+Both versions and scopes have separate entries in
+[audit-exceptions.json](.github/audit-exceptions.json). Other Pillow advisories
+and versions remain blocked unless separately reviewed.
+
+Remove each exception when a compatible patched release becomes available or
+the dependency is removed/replaced. Re-review before expiry, and immediately
+if ImageMath or untrusted-image processing is introduced. Keep the full audit
+findings in workflow artifacts.
 
 ## Reporting issues
 
