@@ -153,6 +153,22 @@ class AquaHawkMeterSensor(CoordinatorEntity, SensorEntity):
         )
 
     @property
+    def extra_state_attributes(self):
+        if self.entity_description.key not in {
+            "daily",
+            "last_24_hours",
+            "monthly",
+            "yearly",
+        }:
+            return None
+        values = self.coordinator.data.values.get(self.meter_number, {})
+        as_of = values.get("usage_as_of")
+        end = values.get("usage_end")
+        if as_of is None or end is None:
+            return None
+        return {"as_of": as_of.isoformat(), "data_through": end.isoformat()}
+
+    @property
     def available(self):
         return (
             super().available

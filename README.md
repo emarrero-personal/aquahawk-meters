@@ -71,7 +71,8 @@ or use the menu:
   for new meters.
 - **Units and periods.** Water values are reported in gallons. Calendar usage
   follows the provider's time-series timezone, including daylight saving time.
-  The rolling 24-hour window ends at the current whole hour.
+  Usage periods follow the latest reported hourly observation, as on the portal.
+  The rolling 24-hour window includes the 24 buckets ending with that observation.
 - **Water dashboard.** Use each meter's **Meter reading** sensor as a cumulative
   water source. If you select domestic and irrigation meters, avoid also adding
   the account aggregate for the same water. Daily, rolling, monthly, and yearly
@@ -100,9 +101,15 @@ headers. The file contains raw utility data and may include account and meter
 identifiers. HTTP failures without a parsed JSON body leave the file unchanged.
 A file write failure is logged without interrupting sensor updates.
 
-Usage totals can include utility estimates and later corrections. Missing
-readings, failed queries, and incomplete rolling windows show as unavailable
-instead of zero. A meter reading outside the 48-hour query window is also
+Usage totals can include utility estimates and later corrections. Each meter's
+usage sensors expose an `as_of` attribute with the latest reported hourly
+observation label and `data_through` with the end of that bucket. Daily, monthly,
+and yearly totals use the calendar day, month, and year of that observation,
+even if Home Assistant fetches them on a later day. The hourly query includes
+seven days of history so delayed data can still supply a full rolling window.
+Missing buckets inside a reported period and failed queries show as unavailable
+instead of zero; empty trailing hours do not hide the latest reported totals.
+A meter reading older than 48 hours is also
 unavailable. Removed meters retain their history and become unavailable.
 
 The existing account **Today** sensor keeps its original latest-daily-bucket
