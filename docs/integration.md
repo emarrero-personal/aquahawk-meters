@@ -42,6 +42,9 @@ also preserves aggregate functionality and retries discovery next refresh.
 Sensor identities remain stable within `aquahawk_meters`. The domain change
 from `aquahawk` creates separate entities; it does not migrate their history.
 
+Existing meter entity unique IDs and translation keys remain unchanged; custom
+entity names and existing registry IDs are preserved when upgrading.
+
 All water values are gallons with one decimal of suggested display precision;
 underlying values are not rounded. HA display-unit preferences may convert them.
 
@@ -50,10 +53,10 @@ underlying values are not rounded. HA display-unit preferences may convert them.
 | Account Today | Existing latest daily bucket from a rolling-day request; same calculation semantics | Legacy total increasing |
 | Account Yearly | Existing latest yearly bucket and request boundaries; same calculation semantics | Legacy total increasing |
 | Meter reading | Newest valid single physical reading from the last 48 hours of hourly data | Total increasing |
-| Daily usage | Provider-reported consumption for the latest observation's calendar day | None |
+| Calendar day usage | Provider-reported consumption for the latest observation's calendar day | None |
 | Last 24 hours | Provider-reported complete 24-hour window ending with the latest reported hourly bucket | None |
-| Monthly usage | Provider-reported calendar-month-to-date consumption as of the latest observation, not billing cycle | None |
-| Yearly usage | Provider-reported calendar-year-to-date consumption as of the latest observation | None |
+| Calendar month usage | Provider-reported calendar-month-to-date consumption as of the latest observation, not billing cycle | None |
+| Calendar year usage | Provider-reported calendar-year-to-date consumption as of the latest observation | None |
 | Last meter reading | Time of the provider's hourly reading observation bucket | Timestamp |
 
 Calendar boundaries use the provider's time-series timezone, including DST.
