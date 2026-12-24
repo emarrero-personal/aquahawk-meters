@@ -57,7 +57,7 @@ underlying values are not rounded. HA display-unit preferences may convert them.
 | --- | --- | --- |
 | Account Today | Existing latest daily bucket from a rolling-day request; same calculation semantics | Legacy total increasing |
 | Account Yearly | Existing latest yearly bucket and request boundaries; same calculation semantics | Legacy total increasing |
-| Meter reading | Newest valid single physical reading from the last 48 hours of hourly data | Total increasing |
+| Meter reading | Last verified single physical reading, retained through utility reporting delays | Total increasing |
 | Calendar day usage | Provider-reported consumption for the latest observation's calendar day | None |
 | Last 24 hours | Provider-reported complete 24-hour window ending with the latest reported hourly bucket | None |
 | Calendar month usage | Provider-reported calendar-month-to-date consumption as of the latest observation, not billing cycle | None |
@@ -86,9 +86,14 @@ identical duplicates are excluded, and conflicting duplicates are unknown.
 A seven-day hourly query provides history before delayed observations. Empty
 trailing buckets do not invalidate the latest reported totals, but gaps inside
 the selected period still do. With no reported usage in that history, usage
-sensors are unavailable. A physical reading older than 48 hours is unavailable
-even though the usage history query is longer. Reading timestamps have
-hourly resolution and describe observations, not HA fetch times.
+sensors are unavailable. The last verified physical reading and timestamp are retained per meter in a
+separate account-scoped Home Assistant storage record, including across reloads
+and restarts. Successful queries with no newer reading retain that observation;
+failed queries and removed meters remain unavailable. Older or future-dated
+observations cannot overwrite a newer verified reading. A same-timestamp
+correction or a newer lower counter is accepted without reconstructing usage.
+Reading timestamps have hourly resolution and describe observations, not HA
+fetch times. Always check this timestamp before treating a reading as current.
 
 All entities share one coordinator with a five-minute refresh and at most two
 meter query sequences in flight. The daily request covers both calendar-year and rolling 365-day boundaries.

@@ -304,7 +304,7 @@ async def test_identity_isolation_and_no_readings(hass, client):
     "meter_name,reading,daily,rolling",
     [("water", 2345, 24, 72), ("irrigation", 12345.5, 40, 120)],
 )
-@pytest.mark.parametrize("query_day", [21, 22])
+@pytest.mark.parametrize("query_day", [21, 22, 24])
 async def test_real_meter_windows_and_reading(
     hass, client, meter_name, reading, daily, rolling, query_day
 ):
@@ -578,4 +578,33 @@ async def test_delayed_portal_windows(hass, client, observation):
     values = await coordinator._meter_data(meter, now)
     assert values["last_24_hours"] == 0
     assert values["usage_as_of"] == as_of
+    await coordinator.async_shutdown()
+
+
+async def test_physical_reading_cache_survives_empty_window_and_restart(hass, client):
+    from custom_components.aquahawk_meters.aquahawk_client.types import MeterReading
+
+    entry = MockConfigEntry(domain=DOMAIN, data=CONFIG)
+    entry.add_to_hass(hass)
+    meter = Meter("METER-01", "Water")
+    now = datetime(2026, 12, 24, 12, tzinfo=timezone.utc)
+    reading = MeterReading(1000, now - timedelta(days=3))
+    coordinator = AquaHawkCoordinator(hass, entry, client, Mock())
+    assert await coordinator._retain_reading(meter, reading, now) == reading
+    older = MeterReading(900, now - timedelta(days=4))
+    future = MeterReading(1200, now + timedelta(hours=1))
+    assert await coordinator._retain_reading(meter, older, now) == reading
+    assert await coordinator._retain_reading(meter, future, now) == reading
+    corrected = MeterReading(999, reading.timestamp)
+    assert await coordinator._retain_reading(meter, corrected, now) == corrected
+    await coordinator.async_shutdown()
+
+    coordinator = AquaHawkCoordinator(hass, entry, client, Mock())
+    client.get_usage_window = AsyncMock(return_value=Usage(True, "success", 0, []))
+    values = await coordinator._meter_data(meter, now + timedelta(days=8))
+    assert values["reading"] == 999
+    assert values["reading_time"] == reading.timestamp
+    assert values.get("daily") is None
+    other = await coordinator._meter_data(Meter("OTHER"), now)
+    assert other["reading"] is None
     await coordinator.async_shutdown()

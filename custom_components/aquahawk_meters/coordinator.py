@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 import aiohttp
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .aquahawk_client import AquaHawkClient, AuthenticationError
@@ -20,6 +21,7 @@ from .aquahawk_client.client import ResponseError
 from .aquahawk_client.types import (
     Interval,
     Meter,
+    MeterReading,
     calendar_start,
     latest_reading,
     usage_total,
@@ -90,6 +92,10 @@ class AquaHawkCoordinator(DataUpdateCoordinator[AccountData]):
         self.meters = {}
         self._metadata_updated = None
         self._requests = asyncio.Semaphore(2)
+        self._reading_store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.readings")
+        self._reading_lock = asyncio.Lock()
+        self._readings_loaded = False
+        self._last_readings: dict[str, MeterReading] = {}
 
     async def _async_record_response(self, data):
         """Retain the latest JSON body and track successful data queries."""
@@ -122,6 +128,53 @@ class AquaHawkCoordinator(DataUpdateCoordinator[AccountData]):
         await self.client.close()
         self.session.detach()
 
+    async def _retain_reading(self, meter, reading, now):
+        """Keep the last verified physical observation across delays and restarts."""
+        async with self._reading_lock:
+            if not self._readings_loaded:
+                stored = await self._reading_store.async_load()
+                if isinstance(stored, dict):
+                    for number, record in stored.items():
+                        if not isinstance(record, dict):
+                            continue
+                        try:
+                            timestamp = datetime.fromisoformat(record["timestamp"])
+                            gallons = record["gallons"]
+                        except (KeyError, TypeError, ValueError):
+                            continue
+                        if (
+                            timestamp.tzinfo is not None
+                            and valid_number(gallons)
+                            and gallons >= 0
+                        ):
+                            self._last_readings[number] = MeterReading(
+                                gallons, timestamp
+                            )
+                self._readings_loaded = True
+
+            number = meter.meter_number
+            previous = self._last_readings.get(number)
+            if previous is not None and previous.timestamp > now:
+                previous = None
+            if (
+                reading is not None
+                and reading.timestamp <= now
+                and (previous is None or reading.timestamp >= previous.timestamp)
+                and reading != previous
+            ):
+                self._last_readings[number] = reading
+                await self._reading_store.async_save(
+                    {
+                        key: {
+                            "gallons": value.gallons,
+                            "timestamp": value.timestamp.isoformat(),
+                        }
+                        for key, value in self._last_readings.items()
+                    }
+                )
+                return reading
+            return previous
+
     async def _meter_data(self, meter, now):
         async with self._requests:
             # Include history before delayed observations, not just before query time.
@@ -132,12 +185,10 @@ class AquaHawkCoordinator(DataUpdateCoordinator[AccountData]):
                 meter_number=meter.meter_number,
             )
             zones = {row.timezone for row in hourly.timeseries}
-            if len(zones) != 1:
+            if hourly.timeseries and len(zones) != 1:
                 raise ValueError("Missing or inconsistent provider timezone")
-            zone = ZoneInfo(zones.pop())
-            reading = latest_reading(hourly)
-            if reading and not now - timedelta(hours=48) <= reading.timestamp <= now:
-                reading = None
+            zone = ZoneInfo(zones.pop()) if zones else None
+            reading = await self._retain_reading(meter, latest_reading(hourly), now)
             values = {
                 "reading": reading.gallons if reading else None,
                 "reading_time": reading.timestamp if reading else None,

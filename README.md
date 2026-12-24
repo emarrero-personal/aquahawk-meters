@@ -109,8 +109,9 @@ even if Home Assistant fetches them on a later day. The hourly query includes
 seven days of history so delayed data can still supply a full rolling window.
 Missing buckets inside a reported period and failed queries show as unavailable
 instead of zero; empty trailing hours do not hide the latest reported totals.
-A meter reading older than 48 hours is also
-unavailable. Removed meters retain their history and become unavailable.
+The last verified physical reading and its observation timestamp survive
+reporting delays and integration restarts. Failed refreshes and removed meters
+remain unavailable; cached readings are not extrapolated.
 
 The existing account **Today** sensor keeps its original latest-daily-bucket
 behavior; use a meter's **Calendar day usage** sensor for calendar-day-to-date usage.
