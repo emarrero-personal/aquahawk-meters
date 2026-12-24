@@ -71,6 +71,17 @@ def billing_period_start(as_of: datetime, day: int) -> datetime:
     return boundary
 
 
+def reading_diagnostics(reading, now):
+    """Expose physical observation age separately from successful query time."""
+    if reading is None or reading.timestamp > now:
+        return {"reading_age_hours": None, "reading_status": "no_reading"}
+    age_hours = (now - reading.timestamp).total_seconds() / 3600
+    return {
+        "reading_age_hours": age_hours,
+        "reading_status": "stale" if age_hours > 48 else "fresh",
+    }
+
+
 class AquaHawkCoordinator(DataUpdateCoordinator[AccountData]):
     def __init__(self, hass, entry, client: AquaHawkClient, session):
         super().__init__(
@@ -192,6 +203,7 @@ class AquaHawkCoordinator(DataUpdateCoordinator[AccountData]):
             values = {
                 "reading": reading.gallons if reading else None,
                 "reading_time": reading.timestamp if reading else None,
+                **reading_diagnostics(reading, datetime.now(timezone.utc)),
             }
             reported = [
                 row
