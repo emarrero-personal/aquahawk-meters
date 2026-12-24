@@ -67,6 +67,14 @@ DESCRIPTIONS = (
         suggested_display_precision=1,
     ),
     SensorEntityDescription(
+        key="billing_period",
+        translation_key="billing_period",
+        native_unit_of_measurement=UnitOfVolume.GALLONS,
+        suggested_unit_of_measurement=UnitOfVolume.GALLONS,
+        device_class=SensorDeviceClass.WATER,
+        suggested_display_precision=1,
+    ),
+    SensorEntityDescription(
         key="reading_time",
         translation_key="reading_time",
         device_class=SensorDeviceClass.TIMESTAMP,
@@ -167,6 +175,7 @@ class AquaHawkMeterSensor(CoordinatorEntity, SensorEntity):
             "last_24_hours",
             "monthly",
             "yearly",
+            "billing_period",
             "last_365_days",
         }:
             return None
@@ -175,7 +184,12 @@ class AquaHawkMeterSensor(CoordinatorEntity, SensorEntity):
         end = values.get("usage_end")
         if as_of is None or end is None:
             return None
-        return {"as_of": as_of.isoformat(), "data_through": end.isoformat()}
+        attributes = {"as_of": as_of.isoformat(), "data_through": end.isoformat()}
+        if self.entity_description.key == "billing_period":
+            start = values.get("billing_period_start")
+            if start is not None:
+                attributes["period_start"] = start.isoformat()
+        return attributes
 
     @property
     def available(self):

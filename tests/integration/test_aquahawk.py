@@ -548,6 +548,8 @@ async def test_delayed_portal_windows(hass, client, observation):
                 "as_of": as_of.isoformat(),
                 "data_through": end.isoformat(),
             }
+        elif description.key == "billing_period":
+            assert not sensor.available  # no cycle configured
         else:
             assert sensor.extra_state_attributes is None
 

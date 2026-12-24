@@ -31,6 +31,11 @@ Authentication failures return the form, and reauthentication updates the
 existing entry. Host/account/meter numbers determine stable meter identity;
 labels and radio identifiers never determine identity.
 
+Under the integration's Configure menu, set the billing period start day to
+match the utility's published cycle (0 disables billing calculations). Days
+29–31 are clamped to the last date in shorter months. Irregular cycles are
+not inferred or supported by this setting. No default billing day is assumed.
+
 Metadata refreshes on startup and daily, and new meters are added automatically.
 Reloading also rediscovers meters. Duplicate designations get a meter-number
 suffix. Removed meters become unavailable and retain their history. Accounts
@@ -58,6 +63,7 @@ underlying values are not rounded. HA display-unit preferences may convert them.
 | Calendar month usage | Provider-reported calendar-month-to-date consumption as of the latest observation, not billing cycle | None |
 | Calendar year usage | Provider-reported calendar-year-to-date consumption as of the latest observation | None |
 | Last 365 days | Latest reported calendar date and preceding 364 dates, including the partial final day | None |
+| Billing period usage | Consumption since the configured monthly billing start day; unavailable when disabled | None |
 | Last meter reading | Time of the provider's hourly reading observation bucket | Timestamp |
 
 Calendar boundaries use the provider's time-series timezone, including DST.
