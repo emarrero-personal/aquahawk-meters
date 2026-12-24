@@ -57,6 +57,7 @@ def client():
         return_value=[Meter("METER-01", "Water"), Meter("METER-02", "Irrigation")]
     )
     client.get_usage_today = AsyncMock(return_value=Usage(True, "success", 0, []))
+    client.get_usage_window = AsyncMock(return_value=Usage(True, "success", 0, []))
     client.get_usage_this_year = AsyncMock(return_value=Usage(True, "success", 0, []))
     return client
 
@@ -356,7 +357,7 @@ async def test_empty_discovery_and_failed_discovery_preserve_aggregates(hass, cl
     client.get_meters.side_effect = aiohttp.ClientResponseError(None, (), status=404)
     data = await coordinator._async_update_data()
     assert data.meters == {}
-    client.get_usage_today.assert_awaited()
+    client.get_usage_window.assert_awaited()
     await coordinator.async_shutdown()
 
 
@@ -607,4 +608,73 @@ async def test_physical_reading_cache_survives_empty_window_and_restart(hass, cl
     assert values.get("daily") is None
     other = await coordinator._meter_data(Meter("OTHER"), now)
     assert other["reading"] is None
+    await coordinator.async_shutdown()
+
+
+async def test_account_today_follows_delayed_observation(hass, client):
+    zone = ZoneInfo("America/New_York")
+    observation = datetime(2026, 12, 21, 7, tzinfo=zone)
+    end = observation.astimezone(timezone.utc) + timedelta(hours=1)
+    now = end + timedelta(hours=72)
+    day_start = calendar_start(observation, "day")
+
+    def row(start, finish, interval, gallons):
+        return Timesery(
+            interval=interval,
+            timezone=zone.key,
+            timestamp=start.isoformat(),
+            start_time=start,
+            end_time=finish,
+            msec=0,
+            water_use=WaterUsage(gallons=gallons) if gallons is not None else None,
+        )
+
+    hourly = Usage(
+        True,
+        "success",
+        2,
+        [
+            row(observation, end, Interval.ONE_HOUR, 8),
+            row(end, end + timedelta(hours=1), Interval.ONE_HOUR, None),
+        ],
+    )
+    daily = Usage(
+        True,
+        "success",
+        3,
+        [
+            row(day_start - timedelta(days=1), day_start, Interval.ONE_DAY, 999),
+            row(day_start, day_start + timedelta(days=1), Interval.ONE_DAY, 64),
+            row(
+                day_start + timedelta(days=1),
+                day_start + timedelta(days=2),
+                Interval.ONE_DAY,
+                None,
+            ),
+        ],
+    )
+    entry = MockConfigEntry(domain=DOMAIN, data=CONFIG)
+    entry.add_to_hass(hass)
+    coordinator = AquaHawkCoordinator(hass, entry, client, Mock())
+    client.get_usage_window.side_effect = [hourly, daily]
+    assert await coordinator._account_today(now) == 64
+    assert client.get_usage_window.call_args_list[0].args == (
+        now - timedelta(days=7),
+        now,
+        Interval.ONE_HOUR,
+    )
+    assert client.get_usage_window.call_args_list[1].args == (
+        day_start,
+        end,
+        Interval.ONE_DAY,
+    )
+    daily.timeseries[1].water_use = WaterUsage(gallons=0)
+    client.get_usage_window.side_effect = [hourly, daily]
+    assert await coordinator._account_today(now) == 0
+    daily.timeseries[1].water_use = None
+    client.get_usage_window.side_effect = [hourly, daily]
+    assert await coordinator._account_today(now) is None
+    client.get_usage_window.side_effect = None
+    client.get_usage_window.return_value = Usage(True, "success", 0, [])
+    assert await coordinator._account_today(now) is None
     await coordinator.async_shutdown()

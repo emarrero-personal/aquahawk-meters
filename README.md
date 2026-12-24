@@ -61,7 +61,7 @@ or use the menu:
 | **See the physical meter reading** | The newest valid cumulative reading and a **Last meter reading** timestamp for each meter. |
 | **Track recent consumption** | **Calendar day usage** and **Last 24 hours** sensors for each meter. |
 | **Compare longer periods** | **Calendar month usage**, **Calendar year usage**, and **Last 365 days** sensors for each meter. Monthly usage follows the calendar month, rather than your billing cycle. |
-| **See account totals alongside meters** | Account **Today** and **Yearly** sensors retain the original calculation behavior. |
+| **See account totals alongside meters** | Account **Today** follows the latest reported calendar day; **Yearly** retains the original calculation behavior. |
 
 ## Configure
 
@@ -113,8 +113,9 @@ The last verified physical reading and its observation timestamp survive
 reporting delays and integration restarts. Failed refreshes and removed meters
 remain unavailable; cached readings are not extrapolated.
 
-The existing account **Today** sensor keeps its original latest-daily-bucket
-behavior; use a meter's **Calendar day usage** sensor for calendar-day-to-date usage.
+The account **Today** sensor uses the account's latest reported calendar day,
+even when that observation is delayed. Use each meter's **Calendar day usage**
+sensor for individual-meter consumption.
 
 ## Documentation
 

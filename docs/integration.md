@@ -55,7 +55,7 @@ underlying values are not rounded. HA display-unit preferences may convert them.
 
 | Sensor | Meaning | State class |
 | --- | --- | --- |
-| Account Today | Existing latest daily bucket from a rolling-day request; same calculation semantics | Legacy total increasing |
+| Account Today | Account-level provider-reported consumption for the latest reported local calendar day (up to 7 days of hourly lookback) | Legacy total increasing |
 | Account Yearly | Existing latest yearly bucket and request boundaries; same calculation semantics | Legacy total increasing |
 | Meter reading | Last verified single physical reading, retained through utility reporting delays | Total increasing |
 | Calendar day usage | Provider-reported consumption for the latest observation's calendar day | None |
@@ -100,7 +100,8 @@ fetch times. Always check this timestamp before treating a reading as current.
 All entities share one coordinator with a five-minute refresh and at most two
 meter query sequences in flight. The daily request covers both calendar-year and rolling 365-day boundaries.
 Each meter uses two requests, not one request
-per entity; account compatibility uses the original two requests. Expect
+per entity; account uses an hourly lookback and a daily request for the latest reported day,
+plus the original yearly request. Expect
 utility ingestion lag of hours or sometimes a day. A successful refresh does
 not make old observations live.
 
@@ -113,7 +114,7 @@ Meters without verified physical readings stay unavailable for that metric and
 are not a usable dashboard source. Counter decreases are passed through to HA's
 total-increasing reset handling; values are never clamped upward or converted
 into invented increments. Validate replacements and provider corrections before
-production use. Account sensor calculation semantics and classifications are retained. Changing
+production use. Account entity classifications and IDs are retained; Today follows the latest reported local day. Changing
 from `aquahawk` to `aquahawk_meters` creates new identities; old history and
 statistics are not migrated automatically. See the [transition guide](../README.md#moving-from-the-old-aquahawk-domain).
 
