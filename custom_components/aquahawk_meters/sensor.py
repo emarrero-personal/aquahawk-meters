@@ -131,7 +131,7 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
 
 
 class AquaHawkSensor(CoordinatorEntity, SensorEntity):
-    """Expose account sensors with the legacy latest-bucket semantics."""
+    """Expose account calendar-day and legacy calendar-year usage."""
 
     _attr_icon = "mdi:water"
     _attr_native_unit_of_measurement = UnitOfVolume.GALLONS

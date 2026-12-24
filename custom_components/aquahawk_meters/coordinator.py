@@ -257,6 +257,32 @@ class AquaHawkCoordinator(DataUpdateCoordinator[AccountData]):
                 values["billing_period_start"] = start
             return values
 
+    async def _account_today(self, now):
+        """Use the latest reported account observation, even when delayed."""
+        start = now - timedelta(days=7)
+        hourly = await self.client.get_usage_window(start, now, Interval.ONE_HOUR)
+        rows = [
+            row
+            for row in hourly.timeseries
+            if row.interval == Interval.ONE_HOUR
+            and row.start_time.tzinfo is not None
+            and row.end_time.tzinfo is not None
+            and start <= row.start_time < row.end_time <= now
+            and row.water_use is not None
+            and valid_number(row.water_use.gallons)
+        ]
+        if not rows:
+            return None
+        latest = max(rows, key=lambda row: row.start_time)
+        zones = {row.timezone for row in rows}
+        if len(zones) != 1:
+            raise ValueError("Inconsistent provider timezone")
+        as_of = latest.start_time.astimezone(ZoneInfo(zones.pop()))
+        end = latest.end_time.astimezone(timezone.utc)
+        day_start = calendar_start(as_of, "day")
+        daily = await self.client.get_usage_window(day_start, end, Interval.ONE_DAY)
+        return usage_total(daily, day_start, end, partial_end=True)
+
     async def _async_update_data(self):
         now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
         try:
@@ -275,9 +301,7 @@ class AquaHawkCoordinator(DataUpdateCoordinator[AccountData]):
                     self.meters = {meter.meter_number: meter for meter in discovered}
                     self._metadata_updated = now
             data = AccountData(meters=dict(self.meters))
-            data.account[Period.PERIOD_TODAY] = latest_usage(
-                await self.client.get_usage_today()
-            )
+            data.account[Period.PERIOD_TODAY] = await self._account_today(now)
             data.account[Period.PERIOD_THIS_YEAR] = latest_usage(
                 await self.client.get_usage_this_year()
             )
