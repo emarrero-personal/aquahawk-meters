@@ -16,8 +16,8 @@ from custom_components.aquahawk_meters import async_setup_entry
 from custom_components.aquahawk_meters.aquahawk_client import AuthenticationError
 from custom_components.aquahawk_meters.aquahawk_client.types import (
     Interval,
+    IntervalType,
     Meter,
-    Timesery,
     Usage,
     WaterUsage,
     calendar_start,
@@ -486,7 +486,7 @@ async def test_delayed_portal_windows(hass, client, observation):
     now = end + timedelta(hours=30)
 
     def row(start, finish, interval, gallons):
-        return Timesery(
+        return Interval(
             interval=interval,
             timezone=zone.key,
             timestamp=start.isoformat(),
@@ -498,22 +498,25 @@ async def test_delayed_portal_windows(hass, client, observation):
 
     hourly_rows = [
         row(
-            end - timedelta(hours=i + 1), end - timedelta(hours=i), Interval.ONE_HOUR, 5
+            end - timedelta(hours=i + 1),
+            end - timedelta(hours=i),
+            IntervalType.ONE_HOUR,
+            5,
         )
         for i in range(48)
     ]
     # The API returns empty trailing buckets and extra boundary rows.
-    hourly_rows.append(row(end, now, Interval.ONE_HOUR, None))
-    hourly_rows.append(row(now, now + timedelta(hours=1), Interval.ONE_HOUR, 999))
+    hourly_rows.append(row(end, now, IntervalType.ONE_HOUR, None))
+    hourly_rows.append(row(now, now + timedelta(hours=1), IntervalType.ONE_HOUR, 999))
     hourly = Usage(True, "success", len(hourly_rows), hourly_rows)
     daily_rows = []
     rolling_start = calendar_start(as_of, "day") - timedelta(days=364)
     start = min(calendar_start(as_of, "year"), rolling_start)
     while start <= as_of:
         finish = start + timedelta(days=1)
-        daily_rows.append(row(start, finish, Interval.ONE_DAY, 120))
+        daily_rows.append(row(start, finish, IntervalType.ONE_DAY, 120))
         start = finish
-    daily_rows.append(row(start, start + timedelta(days=1), Interval.ONE_DAY, None))
+    daily_rows.append(row(start, start + timedelta(days=1), IntervalType.ONE_DAY, None))
     daily = Usage(True, "success", len(daily_rows), daily_rows)
     client.get_usage_window = AsyncMock(side_effect=[hourly, daily])
     entry = MockConfigEntry(domain=DOMAIN, data=CONFIG)
@@ -619,7 +622,7 @@ async def test_account_today_follows_delayed_observation(hass, client):
     day_start = calendar_start(observation, "day")
 
     def row(start, finish, interval, gallons):
-        return Timesery(
+        return Interval(
             interval=interval,
             timezone=zone.key,
             timestamp=start.isoformat(),
@@ -634,8 +637,8 @@ async def test_account_today_follows_delayed_observation(hass, client):
         "success",
         2,
         [
-            row(observation, end, Interval.ONE_HOUR, 8),
-            row(end, end + timedelta(hours=1), Interval.ONE_HOUR, None),
+            row(observation, end, IntervalType.ONE_HOUR, 8),
+            row(end, end + timedelta(hours=1), IntervalType.ONE_HOUR, None),
         ],
     )
     daily = Usage(
@@ -643,12 +646,12 @@ async def test_account_today_follows_delayed_observation(hass, client):
         "success",
         3,
         [
-            row(day_start - timedelta(days=1), day_start, Interval.ONE_DAY, 999),
-            row(day_start, day_start + timedelta(days=1), Interval.ONE_DAY, 64),
+            row(day_start - timedelta(days=1), day_start, IntervalType.ONE_DAY, 999),
+            row(day_start, day_start + timedelta(days=1), IntervalType.ONE_DAY, 64),
             row(
                 day_start + timedelta(days=1),
                 day_start + timedelta(days=2),
-                Interval.ONE_DAY,
+                IntervalType.ONE_DAY,
                 None,
             ),
         ],
@@ -661,12 +664,12 @@ async def test_account_today_follows_delayed_observation(hass, client):
     assert client.get_usage_window.call_args_list[0].args == (
         now - timedelta(days=7),
         now,
-        Interval.ONE_HOUR,
+        IntervalType.ONE_HOUR,
     )
     assert client.get_usage_window.call_args_list[1].args == (
         day_start,
         end,
-        Interval.ONE_DAY,
+        IntervalType.ONE_DAY,
     )
     daily.timeseries[1].water_use = WaterUsage(gallons=0)
     client.get_usage_window.side_effect = [hourly, daily]

@@ -9,7 +9,7 @@ from typing import Dict, Optional
 
 import aiohttp
 
-from .types import Interval, Meter, Usage
+from .types import IntervalType, Meter, Usage
 
 
 class AquaHawkClient:
@@ -91,7 +91,7 @@ class AquaHawkClient:
         self,
         startTime: datetime.datetime,
         endTime: datetime.datetime,
-        interval: Interval = Interval.ONE_DAY,
+        interval: IntervalType = IntervalType.ONE_DAY,
         *,
         meter_number: Optional[str] = None,
     ):
@@ -101,11 +101,11 @@ class AquaHawkClient:
         Args:
             startTime (datetime.datetime): The start time of the time range.
             endTime (datetime.datetime): The end time of the time range.
-            interval (aquahawk_types.Interval, optional):
+            interval (aquahawk_types.IntervalType, optional):
                 The interval at which to retrieve data.
-                Defaults to aquahawk_types.Interval.ONE_DAY.
+                Defaults to aquahawk_types.IntervalType.ONE_DAY.
                 The interval at which to retrieve data.
-                Defaults to aquahawk_types.Interval.ONE_DAY.
+                Defaults to aquahawk_types.IntervalType.ONE_DAY.
 
         Returns:
             aquahawk_types.Usage: The water usage data for the specified time
@@ -215,7 +215,7 @@ class AquaHawkClient:
         self,
         start: datetime.datetime,
         end: datetime.datetime,
-        interval: Interval = Interval.ONE_HOUR,
+        interval: IntervalType = IntervalType.ONE_HOUR,
         *,
         meter_number: Optional[str] = None,
     ) -> Usage:
@@ -261,7 +261,7 @@ class AquaHawkClient:
         endTime = datetime.datetime(datetime.date.today().year, 12, 31)
 
         return await self.get_usage(
-            startTime, endTime, Interval.ONE_YEAR, meter_number=meter_number
+            startTime, endTime, IntervalType.ONE_YEAR, meter_number=meter_number
         )
 
     async def authenticate(self):
