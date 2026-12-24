@@ -189,7 +189,7 @@ async def test_setup_discovery_refresh_unload(hass, client, values):
         await hass.async_block_till_done()
         registry = er.async_get(hass)
         entities = er.async_entries_for_config_entry(registry, entry.entry_id)
-        assert len(entities) == 15
+        assert len(entities) == 3 + 2 * len(DESCRIPTIONS)
         ids = {entity.unique_id for entity in entities}
         assert all(unique_id.startswith("aquahawk_meters-") for unique_id in ids)
         assert f"{DOMAIN}-ACCOUNT-01-{Period.PERIOD_TODAY}" in ids
@@ -229,7 +229,7 @@ async def test_setup_discovery_refresh_unload(hass, client, values):
         )
         await hass.async_block_till_done()
         entities = er.async_entries_for_config_entry(registry, entry.entry_id)
-        assert len(entities) == 21
+        assert len(entities) == 3 + 3 * len(DESCRIPTIONS)
         assert ids <= {entity.unique_id for entity in entities}
         ids = {entity.unique_id for entity in entities}
         # Removing a meter makes it unavailable while registry identity survives.
@@ -506,7 +506,8 @@ async def test_delayed_portal_windows(hass, client, observation):
     hourly_rows.append(row(now, now + timedelta(hours=1), Interval.ONE_HOUR, 999))
     hourly = Usage(True, "success", len(hourly_rows), hourly_rows)
     daily_rows = []
-    start = calendar_start(as_of, "year")
+    rolling_start = calendar_start(as_of, "day") - timedelta(days=364)
+    start = min(calendar_start(as_of, "year"), rolling_start)
     while start <= as_of:
         finish = start + timedelta(days=1)
         daily_rows.append(row(start, finish, Interval.ONE_DAY, 120))
@@ -522,13 +523,12 @@ async def test_delayed_portal_windows(hass, client, observation):
     assert values["last_24_hours"] == 120
     assert values["daily"] == 120
     assert values["monthly"] == as_of.day * 120
-    assert values["yearly"] == len(daily_rows[:-1]) * 120
+    assert values["yearly"] == as_of.timetuple().tm_yday * 120
+    assert values["last_365_days"] == 365 * 120
     assert values["usage_as_of"] == as_of
     assert values["usage_end"] == end
     assert client.get_usage_window.call_args_list[0].args[0] == now - timedelta(days=7)
-    assert client.get_usage_window.call_args_list[1].args[0] == calendar_start(
-        as_of, "year"
-    )
+    assert client.get_usage_window.call_args_list[1].args[0] == rolling_start
     coordinator.async_set_updated_data(
         AccountData(
             meters={meter.meter_number: meter}, values={meter.meter_number: values}
@@ -536,7 +536,13 @@ async def test_delayed_portal_windows(hass, client, observation):
     )
     for description in DESCRIPTIONS:
         sensor = AquaHawkMeterSensor(coordinator, meter, "Irrigation", description)
-        if description.key in {"daily", "last_24_hours", "monthly", "yearly"}:
+        if description.key in {
+            "daily",
+            "last_24_hours",
+            "monthly",
+            "yearly",
+            "last_365_days",
+        }:
             assert sensor.available
             assert sensor.extra_state_attributes == {
                 "as_of": as_of.isoformat(),
@@ -547,14 +553,18 @@ async def test_delayed_portal_windows(hass, client, observation):
 
     # A gap within the reported rolling window must still be unavailable.
     hourly.timeseries[5].water_use = None
-    # A missing calendar bucket invalidates longer totals, not the latest day.
-    if len(daily_rows) > 3:
+    # A missing bucket in the reported year invalidates longer totals.
+    missing_day = calendar_start(as_of, "year")
+    if as_of.date() != missing_day.date():
+        daily.timeseries = [r for r in daily.timeseries if r.start_time != missing_day]
+    else:
         daily.timeseries.pop(1)
     client.get_usage_window.side_effect = [hourly, daily]
     values = await coordinator._meter_data(meter, now)
     assert values["last_24_hours"] is None
     assert values["daily"] == 120
-    if len(daily_rows) > 3:
+    assert values["last_365_days"] is None
+    if as_of.date() != missing_day.date():
         assert values["yearly"] is None
 
     # A genuine zero remains available, with the same observation timestamp.

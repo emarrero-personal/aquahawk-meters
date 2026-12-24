@@ -59,6 +59,14 @@ DESCRIPTIONS = (
         suggested_display_precision=1,
     ),
     SensorEntityDescription(
+        key="last_365_days",
+        translation_key="last_365_days",
+        native_unit_of_measurement=UnitOfVolume.GALLONS,
+        suggested_unit_of_measurement=UnitOfVolume.GALLONS,
+        device_class=SensorDeviceClass.WATER,
+        suggested_display_precision=1,
+    ),
+    SensorEntityDescription(
         key="reading_time",
         translation_key="reading_time",
         device_class=SensorDeviceClass.TIMESTAMP,
@@ -159,6 +167,7 @@ class AquaHawkMeterSensor(CoordinatorEntity, SensorEntity):
             "last_24_hours",
             "monthly",
             "yearly",
+            "last_365_days",
         }:
             return None
         values = self.coordinator.data.values.get(self.meter_number, {})

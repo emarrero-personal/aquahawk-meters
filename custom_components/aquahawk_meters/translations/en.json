@@ -43,6 +43,9 @@
       },
       "reading_time": {
         "name": "Last meter reading"
+      },
+      "last_365_days": {
+        "name": "Last 365 days"
       }
     }
   }
