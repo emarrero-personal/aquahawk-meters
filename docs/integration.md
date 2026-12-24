@@ -57,6 +57,7 @@ underlying values are not rounded. HA display-unit preferences may convert them.
 | Last 24 hours | Provider-reported complete 24-hour window ending with the latest reported hourly bucket | None |
 | Calendar month usage | Provider-reported calendar-month-to-date consumption as of the latest observation, not billing cycle | None |
 | Calendar year usage | Provider-reported calendar-year-to-date consumption as of the latest observation | None |
+| Last 365 days | Latest reported calendar date and preceding 364 dates, including the partial final day | None |
 | Last meter reading | Time of the provider's hourly reading observation bucket | Timestamp |
 
 Calendar boundaries use the provider's time-series timezone, including DST.
@@ -84,7 +85,8 @@ even though the usage history query is longer. Reading timestamps have
 hourly resolution and describe observations, not HA fetch times.
 
 All entities share one coordinator with a five-minute refresh and at most two
-meter query sequences in flight. Each meter uses two requests, not one request
+meter query sequences in flight. The daily request covers both calendar-year and rolling 365-day boundaries.
+Each meter uses two requests, not one request
 per entity; account compatibility uses the original two requests. Expect
 utility ingestion lag of hours or sometimes a day. A successful refresh does
 not make old observations live.

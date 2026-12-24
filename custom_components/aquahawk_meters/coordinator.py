@@ -149,8 +149,9 @@ class AquaHawkCoordinator(DataUpdateCoordinator[AccountData]):
                 hourly, end - timedelta(hours=24), end
             )
             year_start = calendar_start(as_of, "year")
+            rolling_start = calendar_start(as_of, "day") - timedelta(days=364)
             daily = await self.client.get_usage_window(
-                year_start,
+                min(year_start, rolling_start),
                 end,
                 Interval.ONE_DAY,
                 meter_number=meter.meter_number,
@@ -166,6 +167,9 @@ class AquaHawkCoordinator(DataUpdateCoordinator[AccountData]):
                     if start < end
                     else None
                 )
+            values["last_365_days"] = usage_total(
+                daily, rolling_start, end, partial_end=True
+            )
             return values
 
     async def _async_update_data(self):

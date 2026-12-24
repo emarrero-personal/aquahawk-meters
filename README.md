@@ -60,7 +60,7 @@ or use the menu:
 | **View separate household and irrigation usage if they are on their own meters** | A device for each meter discovered under your account, using the utility's meter labels when available. |
 | **See the physical meter reading** | The newest valid cumulative reading and a **Last meter reading** timestamp for each meter. |
 | **Track recent consumption** | **Calendar day usage** and **Last 24 hours** sensors for each meter. |
-| **Compare longer periods** | **Calendar month usage** and **Calendar year usage** sensors for each meter. Monthly usage follows the calendar month, rather than your billing cycle. |
+| **Compare longer periods** | **Calendar month usage**, **Calendar year usage**, and **Last 365 days** sensors for each meter. Monthly usage follows the calendar month, rather than your billing cycle. |
 | **See account totals alongside meters** | Account **Today** and **Yearly** sensors retain the original calculation behavior. |
 
 ## Configure
