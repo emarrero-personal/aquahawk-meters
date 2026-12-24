@@ -49,6 +49,17 @@
       },
       "billing_period": {
         "name": "Billing period usage"
+      },
+      "reading_age_hours": {
+        "name": "Meter reading age"
+      },
+      "reading_status": {
+        "name": "Meter reading status",
+        "state": {
+          "fresh": "Fresh",
+          "stale": "Stale",
+          "no_reading": "No reading"
+        }
       }
     }
   },

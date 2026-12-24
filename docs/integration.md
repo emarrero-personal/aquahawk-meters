@@ -64,6 +64,8 @@ underlying values are not rounded. HA display-unit preferences may convert them.
 | Calendar year usage | Provider-reported calendar-year-to-date consumption as of the latest observation | None |
 | Last 365 days | Latest reported calendar date and preceding 364 dates, including the partial final day | None |
 | Billing period usage | Consumption since the configured monthly billing start day; unavailable when disabled | None |
+| Meter reading age | Elapsed hours since the last verified physical observation | None |
+| Meter reading status | Fresh up to 48 hours; stale beyond 48 hours; no reading when no valid observation exists | Enum |
 | Last meter reading | Time of the provider's hourly reading observation bucket | Timestamp |
 
 Calendar boundaries use the provider's time-series timezone, including DST.

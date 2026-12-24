@@ -82,8 +82,8 @@ or use the menu:
 ## Reading the data
 
 The integration checks for updates every five minutes, but your utility may
-publish observations hours or even a day later. Check **Last meter reading**
-to see when the latest physical reading was observed. That timestamp comes
+publish observations hours or even a day later. Check **Last meter reading**, **Meter reading age**, and **Meter reading status**
+to see when the latest physical reading was observed and whether it is stale. That timestamp comes
 from the provider's hourly data, rather than the time Home Assistant fetched it.
 
 The account-level diagnostic sensor **AquaHawk Meters Last successful API query**
