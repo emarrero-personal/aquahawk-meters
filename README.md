@@ -59,8 +59,8 @@ or use the menu:
 | --- | --- |
 | **View separate household and irrigation usage if they are on their own meters** | A device for each meter discovered under your account, using the utility's meter labels when available. |
 | **See the physical meter reading** | The newest valid cumulative reading and a **Last meter reading** timestamp for each meter. |
-| **Track recent consumption** | **Daily usage** and **Last 24 hours** sensors for each meter. |
-| **Compare longer periods** | **Monthly usage** and **Yearly usage** sensors for each meter. Monthly usage follows the calendar month, rather than your billing cycle. |
+| **Track recent consumption** | **Calendar day usage** and **Last 24 hours** sensors for each meter. |
+| **Compare longer periods** | **Calendar month usage** and **Calendar year usage** sensors for each meter. Monthly usage follows the calendar month, rather than your billing cycle. |
 | **See account totals alongside meters** | Account **Today** and **Yearly** sensors retain the original calculation behavior. |
 
 ## Configure
@@ -113,7 +113,7 @@ A meter reading older than 48 hours is also
 unavailable. Removed meters retain their history and become unavailable.
 
 The existing account **Today** sensor keeps its original latest-daily-bucket
-behavior; use a meter's **Daily usage** sensor for calendar-day-to-date usage.
+behavior; use a meter's **Calendar day usage** sensor for calendar-day-to-date usage.
 
 ## Documentation
 

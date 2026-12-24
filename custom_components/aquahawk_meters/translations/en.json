@@ -30,16 +30,16 @@
         "name": "Meter reading"
       },
       "daily": {
-        "name": "Daily usage"
+        "name": "Calendar day usage"
       },
       "last_24_hours": {
         "name": "Last 24 hours"
       },
       "monthly": {
-        "name": "Monthly usage"
+        "name": "Calendar month usage"
       },
       "yearly": {
-        "name": "Yearly usage"
+        "name": "Calendar year usage"
       },
       "reading_time": {
         "name": "Last meter reading"
