@@ -46,6 +46,20 @@
       },
       "last_365_days": {
         "name": "Last 365 days"
+      },
+      "billing_period": {
+        "name": "Billing period usage"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Billing period",
+        "description": "Set the monthly start day shown by your utility. Use 0 to disable billing-period calculations. Short months use their last day.",
+        "data": {
+          "billing_start_day": "Billing period start day (0–31)"
+        }
       }
     }
   }

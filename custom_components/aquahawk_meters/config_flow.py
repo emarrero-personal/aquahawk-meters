@@ -5,11 +5,13 @@ import aiohttp
 import homeassistant.helpers.config_validation as cv
 import voluptuous as vol
 from homeassistant import config_entries, core
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .aquahawk_client import AquaHawkClient, AuthenticationError
 from .const import (
     CONF_ACCOUNT_NUMBER,
+    CONF_BILLING_START_DAY,
     CONF_HOSTNAME,
     CONF_PASSWORD,
     CONF_USERNAME,
@@ -60,6 +62,11 @@ class AquahawkConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """AquaHawk Custom config flow."""
 
     data: Optional[Dict[str, Any]]
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return AquaHawkOptionsFlow()
 
     async def async_step_user(self, user_input: Optional[Dict[str, Any]] = None):
         """Invoked when a user initiates a flow via the user interface."""
@@ -116,4 +123,25 @@ class AquahawkConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 }
             ),
             errors=errors,
+        )
+
+
+class AquaHawkOptionsFlow(config_entries.OptionsFlow):
+    """Configure a billing boundary without guessing utility-specific schedules."""
+
+    async def async_step_init(self, user_input=None):
+        if user_input is not None:
+            return self.async_create_entry(title="", data=user_input)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_BILLING_START_DAY,
+                        default=self.config_entry.options.get(
+                            CONF_BILLING_START_DAY, 0
+                        ),
+                    ): vol.All(vol.Coerce(int), vol.Range(min=0, max=31)),
+                }
+            ),
         )

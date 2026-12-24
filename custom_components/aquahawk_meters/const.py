@@ -5,6 +5,7 @@ DOMAIN = "aquahawk_meters"
 CONF_HOSTNAME = "hostname"
 CONF_ACCOUNT_NUMBER = "account_number"
 CONF_USERNAME = "username"
+CONF_BILLING_START_DAY = "billing_start_day"
 # trunk-ignore(bandit/B105)
 CONF_PASSWORD = "password"
 

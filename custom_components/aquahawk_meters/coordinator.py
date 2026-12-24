@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import tempfile
+from calendar import monthrange
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -24,7 +25,7 @@ from .aquahawk_client.types import (
     usage_total,
     valid_number,
 )
-from .const import DOMAIN, Period
+from .const import CONF_BILLING_START_DAY, DOMAIN, Period
 
 _LOGGER = logging.getLogger(__name__)
 DATA_ERRORS = (
@@ -54,6 +55,20 @@ def latest_usage(usage):
     return max(rows, key=lambda row: row.start_time).water_use.gallons if rows else None
 
 
+def billing_period_start(as_of: datetime, day: int) -> datetime:
+    """Return the latest configured monthly cycle boundary in provider local time."""
+    if not 1 <= day <= 31:
+        raise ValueError("Billing start day must be between 1 and 31")
+    month = calendar_start(as_of, "month")
+    boundary = month.replace(day=min(day, monthrange(month.year, month.month)[1]))
+    if as_of < boundary:
+        previous = calendar_start(month - timedelta(days=1), "month")
+        boundary = previous.replace(
+            day=min(day, monthrange(previous.year, previous.month)[1])
+        )
+    return boundary
+
+
 class AquaHawkCoordinator(DataUpdateCoordinator[AccountData]):
     def __init__(self, hass, entry, client: AquaHawkClient, session):
         super().__init__(
@@ -63,6 +78,7 @@ class AquaHawkCoordinator(DataUpdateCoordinator[AccountData]):
             name="AquaHawk",
             update_interval=timedelta(minutes=5),
         )
+        self.billing_start_day = entry.options.get(CONF_BILLING_START_DAY, 0)
         self.last_successful_query = None
         self.response_path = Path(
             hass.config.path(".storage", DOMAIN, f"{entry.entry_id}.json")
@@ -170,6 +186,12 @@ class AquaHawkCoordinator(DataUpdateCoordinator[AccountData]):
             values["last_365_days"] = usage_total(
                 daily, rolling_start, end, partial_end=True
             )
+            if self.billing_start_day:
+                start = billing_period_start(as_of, self.billing_start_day)
+                values["billing_period"] = usage_total(
+                    daily, start, end, partial_end=True
+                )
+                values["billing_period_start"] = start
             return values
 
     async def _async_update_data(self):
