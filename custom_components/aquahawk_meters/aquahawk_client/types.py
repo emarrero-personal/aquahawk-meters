@@ -14,7 +14,9 @@ dataclasses_json.cfg.global_config.encoders[datetime] = datetime.isoformat
 dataclasses_json.cfg.global_config.decoders[datetime] = datetime.fromisoformat
 
 
-class Interval(Enum):
+class IntervalType(Enum):
+    """Supported aggregation periods in the AquaHawk API."""
+
     ONE_HOUR = "1 hour"
     ONE_DAY = "1 day"
     ONE_MONTH = "1 month"
@@ -88,9 +90,11 @@ class Temperature(dataclasses_json.DataClassJsonMixin):
 
 
 @dataclass
-class Timesery(dataclasses_json.DataClassJsonMixin):
+class Interval(dataclasses_json.DataClassJsonMixin):
+    """Measurements for one reported time interval."""
+
     dataclass_json_config = config(letter_case=LetterCase.CAMEL)["dataclasses_json"]
-    interval: Interval
+    interval: IntervalType
     timezone: str
     timestamp: str
     start_time: datetime
@@ -116,7 +120,7 @@ class Usage(dataclasses_json.DataClassJsonMixin):
     success: bool
     message: str
     total: int
-    timeseries: List[Timesery]
+    timeseries: List[Interval]
     first_time: Optional[datetime] = None
     last_time: Optional[datetime] = None
 
@@ -178,7 +182,7 @@ def latest_reading(usage: Usage) -> Optional[MeterReading]:
     readings = {}
     for row in usage.timeseries:
         data = row.water_use_reading
-        if row.interval != Interval.ONE_HOUR or not isinstance(data, dict):
+        if row.interval != IntervalType.ONE_HOUR or not isinstance(data, dict):
             continue
         value = data.get("gallons")
         if (

@@ -5,7 +5,7 @@ Async Python client for AquaHawk (Python 3.11+).
 ```python
 from datetime import datetime, timedelta, timezone
 from custom_components.aquahawk_meters.aquahawk_client import AquaHawkClient
-from custom_components.aquahawk_meters.aquahawk_client.types import Interval, latest_reading, usage_total
+from custom_components.aquahawk_meters.aquahawk_client.types import IntervalType, latest_reading, usage_total
 
 async with AquaHawkClient(account, hostname, username, password) as client:
     meters = await client.get_meters()
@@ -13,12 +13,19 @@ async with AquaHawkClient(account, hostname, username, password) as client:
     start = end - timedelta(hours=24)
     for meter in meters:
         usage = await client.get_usage_window(
-            start - timedelta(hours=24), end, Interval.ONE_HOUR,
+            start - timedelta(hours=24), end, IntervalType.ONE_HOUR,
             meter_number=meter.meter_number,
         )
         reading = latest_reading(usage)
         gallons = usage_total(usage, start, end)
 ```
+
+`IntervalType` is the enum of supported aggregation periods (`ONE_HOUR`,
+`ONE_DAY`, `ONE_MONTH`, `ONE_YEAR`). Each `Interval` dataclass represents one
+reported time interval; `Usage.timeseries` contains a list of these records.
+Python callers should import `IntervalType` instead of the former `Interval`
+enum, and `Interval` instead of the former `Timesery` dataclass. The AquaHawk
+JSON field `interval` and its string values are unchanged.
 
 `get_usage(startTime, endTime, interval)` preserves positional callers and its
 `Usage` result. Omit the keyword-only `meter_number` for account aggregates.

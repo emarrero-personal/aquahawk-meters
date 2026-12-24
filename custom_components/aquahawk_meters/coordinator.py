@@ -19,7 +19,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from .aquahawk_client import AquaHawkClient, AuthenticationError
 from .aquahawk_client.client import ResponseError
 from .aquahawk_client.types import (
-    Interval,
+    IntervalType,
     Meter,
     MeterReading,
     calendar_start,
@@ -192,7 +192,7 @@ class AquaHawkCoordinator(DataUpdateCoordinator[AccountData]):
             hourly = await self.client.get_usage_window(
                 now - timedelta(days=7),
                 now,
-                Interval.ONE_HOUR,
+                IntervalType.ONE_HOUR,
                 meter_number=meter.meter_number,
             )
             zones = {row.timezone for row in hourly.timeseries}
@@ -208,7 +208,7 @@ class AquaHawkCoordinator(DataUpdateCoordinator[AccountData]):
             reported = [
                 row
                 for row in hourly.timeseries
-                if row.interval == Interval.ONE_HOUR
+                if row.interval == IntervalType.ONE_HOUR
                 and row.start_time.tzinfo is not None
                 and row.end_time.tzinfo is not None
                 and now - timedelta(days=7) <= row.start_time < row.end_time <= now
@@ -232,7 +232,7 @@ class AquaHawkCoordinator(DataUpdateCoordinator[AccountData]):
             daily = await self.client.get_usage_window(
                 min(year_start, rolling_start),
                 end,
-                Interval.ONE_DAY,
+                IntervalType.ONE_DAY,
                 meter_number=meter.meter_number,
             )
             for key, period in [
@@ -260,11 +260,11 @@ class AquaHawkCoordinator(DataUpdateCoordinator[AccountData]):
     async def _account_today(self, now):
         """Use the latest reported account observation, even when delayed."""
         start = now - timedelta(days=7)
-        hourly = await self.client.get_usage_window(start, now, Interval.ONE_HOUR)
+        hourly = await self.client.get_usage_window(start, now, IntervalType.ONE_HOUR)
         rows = [
             row
             for row in hourly.timeseries
-            if row.interval == Interval.ONE_HOUR
+            if row.interval == IntervalType.ONE_HOUR
             and row.start_time.tzinfo is not None
             and row.end_time.tzinfo is not None
             and start <= row.start_time < row.end_time <= now
@@ -280,7 +280,7 @@ class AquaHawkCoordinator(DataUpdateCoordinator[AccountData]):
         as_of = latest.start_time.astimezone(ZoneInfo(zones.pop()))
         end = latest.end_time.astimezone(timezone.utc)
         day_start = calendar_start(as_of, "day")
-        daily = await self.client.get_usage_window(day_start, end, Interval.ONE_DAY)
+        daily = await self.client.get_usage_window(day_start, end, IntervalType.ONE_DAY)
         return usage_total(daily, day_start, end, partial_end=True)
 
     async def _async_update_data(self):

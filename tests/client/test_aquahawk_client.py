@@ -15,6 +15,7 @@ from custom_components.aquahawk_meters.aquahawk_client import (
 from custom_components.aquahawk_meters.aquahawk_client.client import ResponseError
 from custom_components.aquahawk_meters.aquahawk_client.types import (
     Interval,
+    IntervalType,
     Usage,
     calendar_start,
     latest_reading,
@@ -79,9 +80,10 @@ async def test_exact_query_and_meter_helpers(server):
     client, state, _ = server
     start = datetime(2026, 12, 20, tzinfo=ZoneInfo("America/New_York"))
     await client.get_usage(
-        start, start + timedelta(days=1), Interval.ONE_HOUR, meter_number="METER-01"
+        start, start + timedelta(days=1), IntervalType.ONE_HOUR, meter_number="METER-01"
     )
     query = state["queries"][0]
+    assert query["interval"] == "1 hour"
     assert query["meterNumber"] == "METER-01"
     assert query["accountNumber"] == "ACCOUNT-01"
     assert query["startTime"] == "2026-12-20T00:00:00-0500"
@@ -170,6 +172,10 @@ async def test_discovery_scoped_and_paginated(server):
 def test_live_fixtures(name):
     usage = Usage.from_dict(fixture(name + ".json"))
     assert usage.timeseries
+    expected = IntervalType.ONE_DAY if name.endswith("day") else IntervalType.ONE_HOUR
+    assert all(isinstance(row, Interval) for row in usage.timeseries)
+    assert all(row.interval is expected for row in usage.timeseries)
+    assert json.loads(usage.timeseries[0].to_json())["interval"] == expected.value
     reading = latest_reading(usage)
     if name.endswith("day") or name.startswith("account"):
         assert reading is None
